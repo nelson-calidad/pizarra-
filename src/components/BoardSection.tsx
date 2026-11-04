@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
-  LayoutGrid, RefreshCw, Pin, RotateCcw, Check, X, AlertCircle, Trash2, Edit3, Archive,
-  User, Users, Copy, Focus, ArrowUpRight, History
+  LayoutGrid, List, RefreshCw, Pin, RotateCcw, Check, X, AlertCircle, Trash2, Edit3, Archive,
+  User, Users, Copy, Focus, ArrowUpRight, History, CalendarClock
 } from 'lucide-react'
 import type { Note, ChecklistItem, ActivityEntry } from '../types'
 import { enqueue, fetchActivity, fetchChecklist, toSheet } from '../services/sheetsApi'
@@ -65,6 +65,22 @@ export function BoardSection({
   onReorganize,
   onRefresh
 }: BoardProps) {
+  const [viewMode, setViewMode] = useState<'board' | 'list'>(() => {
+    if (filter === 'Hechos' || filter === 'Archivados' || filter === 'Todos') return 'list'
+    try {
+      const saved = localStorage.getItem('pizarra-view-mode')
+      return saved === 'list' || saved === 'board' ? saved : 'board'
+    } catch {
+      return 'board'
+    }
+  })
+
+  // Al seleccionar Hechos, Archivados o Todos, cambiar automáticamente a vista de listado
+  useEffect(() => {
+    if (filter === 'Hechos' || filter === 'Archivados' || filter === 'Todos') {
+      setViewMode('list')
+    }
+  }, [filter])
   const [isRefreshing, setIsRefreshing] = useState(false)
   const handleRefresh = async () => {
     if (!onRefresh || isRefreshing) return
@@ -139,6 +155,33 @@ export function BoardSection({
     setIsPanning(false)
   }
 
+  // En vista tablero: si hay notas en la misma coordenada exacta (como suele pasar en historial),
+  // se distribuyen en una cuadrícula virtual de 3 columnas para que NUNCA queden encimadas.
+  const displayNotes = useMemo(() => {
+    if (viewMode === 'list') return notes
+    const occupiedSlots = new Set<string>()
+    return notes.map(n => {
+      let x = n.x ?? 20
+      let y = n.y ?? 20
+      const slotKey = `${Math.round(x / 55)}_${Math.round(y / 55)}`
+      if (occupiedSlots.has(slotKey)) {
+        for (let s = 0; s < 500; s++) {
+          const candX = 20 + (s % 3) * 300
+          const candY = 20 + Math.floor(s / 3) * 190
+          const candKey = `${Math.round(candX / 55)}_${Math.round(candY / 55)}`
+          if (!occupiedSlots.has(candKey)) {
+            x = candX
+            y = candY
+            occupiedSlots.add(candKey)
+            return { ...n, x, y }
+          }
+        }
+      }
+      occupiedSlots.add(slotKey)
+      return { ...n, x, y }
+    })
+  }, [notes, viewMode])
+
   const centerTasks = () => {
     setScale(1)
     if (notes.length === 0) {
@@ -204,11 +247,52 @@ export function BoardSection({
             </div>
           )}
         </div>
-
+        <div className="toolbar-right">
+          <div className="segmented-control segmented-sm">
+            <button
+              type="button"
+              className={viewMode === 'board' ? 'active' : ''}
+              onClick={() => {
+                setViewMode('board')
+                try { localStorage.setItem('pizarra-view-mode', 'board') } catch {}
+              }}
+              title="Vista en Tablero de Notas"
+            >
+              <LayoutGrid size={13} strokeWidth={2} style={{ display: 'inline', verticalAlign: 'middle', marginRight: 4 }} />
+              Tablero
+            </button>
+            <button
+              type="button"
+              className={viewMode === 'list' ? 'active' : ''}
+              onClick={() => {
+                setViewMode('list')
+                try { localStorage.setItem('pizarra-view-mode', 'list') } catch {}
+              }}
+              title="Vista en Listado Ordenado"
+            >
+              <List size={13} strokeWidth={2} style={{ display: 'inline', verticalAlign: 'middle', marginRight: 4 }} />
+              Listado
+            </button>
+          </div>
+        </div>
       </div>
 
       {showActivityLog ? (
         <BoardActivityLog />
+      ) : viewMode === 'list' ? (
+        <BoardListView
+          notes={notes}
+          filter={filter}
+          today={today}
+          update={update}
+          removeNote={removeNote}
+          select={select}
+          onConvertToActivity={onConvertToActivity}
+          activeMember={activeMember}
+          setActiveMember={setActiveMember}
+          onRefresh={onRefresh}
+          isRefreshing={isRefreshing}
+        />
       ) : (
         <div
           className={`board-wrapper ${isPanning ? 'is-panning' : ''}`}
@@ -283,8 +367,8 @@ export function BoardSection({
               transition: isPanning ? 'none' : 'transform 120ms ease-out'
             }}
           >
-            {notes.length ? (
-              notes.map((n: Note) => (
+            {displayNotes.length ? (
+              displayNotes.map((n: Note) => (
                 <NoteCard
                   note={n}
                   today={today}
@@ -914,3 +998,254 @@ export function NoteDetail({
   )
 }
 
+
+
+function formatCompletedDate(isoString: string): string {
+  try {
+    const d = new Date(isoString)
+    if (isNaN(d.getTime())) return isoString
+    return new Intl.DateTimeFormat('es-AR', {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric'
+    }).format(d)
+  } catch {
+    return isoString
+  }
+}
+
+function BoardListView({
+  notes,
+  filter,
+  today,
+  update,
+  removeNote,
+  select,
+  onConvertToActivity,
+  activeMember,
+  setActiveMember,
+  onRefresh,
+  isRefreshing
+}: {
+  notes: Note[]
+  filter: string
+  today: string
+  update: (id: string, data: Partial<Note>) => void
+  removeNote: (id: string) => void
+  select: (n: Note) => void
+  onConvertToActivity: (n: Note) => void
+  activeMember: string
+  setActiveMember: (m: string) => void
+  onRefresh?: () => Promise<void> | void
+  isRefreshing?: boolean
+}) {
+  const sortedNotes = useMemo(() => {
+    return [...notes].sort((a, b) => {
+      if (filter === 'Hechos') {
+        const da = a.completedAt ? new Date(a.completedAt).getTime() : 0
+        const db = b.completedAt ? new Date(b.completedAt).getTime() : 0
+        if (db !== da) return db - da
+      }
+      if (filter === 'Todos') {
+        if (a.status !== b.status) {
+          return a.status === 'PENDIENTE' ? -1 : 1
+        }
+      }
+      if (a.pinned !== b.pinned) return a.pinned ? -1 : 1
+      if (a.date && b.date) return a.date.localeCompare(b.date)
+      if (a.date && !b.date) return -1
+      if (!a.date && b.date) return 1
+      return (b.createdAt || '').localeCompare(a.createdAt || '')
+    })
+  }, [notes, filter])
+
+  if (notes.length === 0) {
+    return (
+      <div className="board-list-empty">
+        <div className="empty-icon-wrap">
+          <List size={32} strokeWidth={1.6} />
+        </div>
+        <h2>No hay notas en esta vista</h2>
+        <p>
+          {activeMember !== 'Todos'
+            ? `No hay notas asignadas a ${activeMember} con el filtro seleccionado.`
+            : 'Probá seleccionando otro filtro o categoría.'}
+        </p>
+        {activeMember !== 'Todos' && (
+          <button className="btn-empty-switch" onClick={() => setActiveMember('Todos')}>
+            <Users size={14} strokeWidth={2} />
+            <span>Ver todas las notas (General)</span>
+          </button>
+        )}
+      </div>
+    )
+  }
+
+  return (
+    <div className="board-list-wrapper">
+      <div className="board-list-container">
+        <div className="board-list-header">
+          <div>
+            <h2 className="board-list-title">
+              {filter === 'Hechos'
+                ? `Notas Hechas (${notes.length})`
+                : filter === 'Archivados'
+                ? `Notas Archivadas (${notes.length})`
+                : filter === 'Todos'
+                ? `Todas las Notas (${notes.length})`
+                : `Notas (${notes.length})`}
+            </h2>
+            <p className="board-list-subtitle">
+              {filter === 'Hechos'
+                ? 'Historial de notas completadas ordenadas por fecha de realización.'
+                : filter === 'Archivados'
+                ? 'Notas archivadas para consulta histórica.'
+                : filter === 'Todos'
+                ? 'Listado ordenado con notas pendientes primero y completadas después.'
+                : 'Listado prolijo y legible sin solapamientos.'}
+            </p>
+          </div>
+          {onRefresh && (
+            <button
+              type="button"
+              className="btn-list-action"
+              onClick={() => void onRefresh()}
+              disabled={isRefreshing}
+              title="Sincronizar con Google Sheets"
+            >
+              <RefreshCw size={13} strokeWidth={2.2} className={isRefreshing ? 'spin' : ''} />
+              <span>{isRefreshing ? 'Actualizando…' : 'Actualizar'}</span>
+            </button>
+          )}
+        </div>
+
+        <div className="board-list-items">
+          {sortedNotes.map((n: Note) => {
+            const isOverdue = isNoteOverdue(n, today)
+            const isDone = n.status === 'HECHO'
+            return (
+              <div
+                key={n.id}
+                className={`board-list-row note-border-${n.color} ${isDone ? 'is-done' : ''}`}
+                onClick={() => select(n)}
+              >
+                <button
+                  type="button"
+                  className={`board-list-check-btn ${isDone ? 'done' : ''}`}
+                  onClick={e => {
+                    e.stopPropagation()
+                    update(n.id, {
+                      status: isDone ? 'PENDIENTE' : 'HECHO',
+                      completedAt: isDone ? undefined : new Date().toISOString()
+                    })
+                  }}
+                  title={isDone ? 'Reabrir nota (volver a Pendientes)' : 'Marcar como hecha'}
+                >
+                  {isDone ? <Check size={14} strokeWidth={2.6} /> : <span className="check-ring" />}
+                </button>
+
+                <div className="board-list-content">
+                  <div className="board-list-text-row">
+                    <span className={`board-list-text ${isDone ? 'done-text' : ''}`}>
+                      {n.text}
+                    </span>
+                    {n.pinned && (
+                      <span className="pinned-badge" title="Nota fijada">
+                        <Pin size={11} strokeWidth={2.4} />
+                      </span>
+                    )}
+                  </div>
+
+                  {n.description && (
+                    <p className="board-list-desc">
+                      {n.description}
+                    </p>
+                  )}
+
+                  <div className="board-list-meta">
+                    {isDone && n.completedAt && (
+                      <span className="list-meta-pill completed-pill">
+                        <Check size={11} strokeWidth={2.4} />
+                        Hecha el {formatCompletedDate(n.completedAt)}
+                      </span>
+                    )}
+
+                    {(n.date || n.time) && (
+                      <span className={`list-meta-pill ${isOverdue ? 'meta-overdue' : ''}`}>
+                        <CalendarClock size={11} strokeWidth={2} />
+                        {formatNoteDateLabel(n.date, today)}
+                        {n.time ? ` · ${n.time}` : ''}
+                      </span>
+                    )}
+
+                    <span className={`list-meta-pill priority-${n.priority.toLowerCase()}`}>
+                      <b className={`prio-dot ${n.priority}`} />
+                      {n.priority}
+                    </span>
+
+                    <span className="list-meta-pill category-pill">
+                      {n.category}
+                    </span>
+
+                    <span className="list-meta-pill assignee-pill">
+                      <User size={11} strokeWidth={2} />
+                      {n.assignee || 'Sin asignar'}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="board-list-actions" onClick={e => e.stopPropagation()}>
+                  <button
+                    type="button"
+                    className="btn-list-action"
+                    onClick={() =>
+                      update(n.id, {
+                        status: isDone ? 'PENDIENTE' : 'HECHO',
+                        completedAt: isDone ? undefined : new Date().toISOString()
+                      })
+                    }
+                    title={isDone ? 'Reabrir nota' : 'Marcar como Hecha'}
+                  >
+                    {isDone ? <RotateCcw size={12} strokeWidth={2} /> : <Check size={13} strokeWidth={2.2} />}
+                    <span>{isDone ? 'Reabrir' : 'Hecho'}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    className="btn-list-icon"
+                    onClick={() => onConvertToActivity(n)}
+                    title="Convertir en actividad operativa"
+                  >
+                    <ArrowUpRight size={14} strokeWidth={2.2} />
+                  </button>
+
+                  <button
+                    type="button"
+                    className="btn-list-icon"
+                    onClick={() => select(n)}
+                    title="Editar nota"
+                  >
+                    <Edit3 size={14} strokeWidth={2} />
+                  </button>
+
+                  <button
+                    type="button"
+                    className="btn-list-icon btn-list-delete"
+                    onClick={() => {
+                      if (window.confirm('¿Seguro que querés eliminar esta nota?')) {
+                        removeNote(n.id)
+                      }
+                    }}
+                    title="Eliminar nota"
+                  >
+                    <Trash2 size={14} strokeWidth={2} />
+                  </button>
+                </div>
+              </div>
+            )
+          })}
+        </div>
+      </div>
+    </div>
+  )
+}

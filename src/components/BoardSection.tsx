@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import {
-  LayoutGrid, Pin, RotateCcw, Check, X, AlertCircle, Trash2, Edit3, Archive,
-  User, Users, Copy, Focus, Navigation, ArrowUpRight, History
+  LayoutGrid, RefreshCw, Pin, RotateCcw, Check, X, AlertCircle, Trash2, Edit3, Archive,
+  User, Users, Copy, Focus, ArrowUpRight, History
 } from 'lucide-react'
 import type { Note, ChecklistItem, ActivityEntry } from '../types'
 import { enqueue, fetchActivity, fetchChecklist, toSheet } from '../services/sheetsApi'
@@ -42,6 +42,8 @@ type BoardProps = {
   people: string[]
   activeMember: string
   setActiveMember: (m: string) => void
+  onReorganize?: () => void
+  onRefresh?: () => Promise<void> | void
 }
 
 export function BoardSection({
@@ -59,15 +61,38 @@ export function BoardSection({
   onConvertToActivity,
   people,
   activeMember,
-  setActiveMember
+  setActiveMember,
+  onReorganize,
+  onRefresh
 }: BoardProps) {
-  const [scale, setScale] = useState(1)
-  const [pan, setPan] = useState({ x: 0, y: 0 })
+  const [isRefreshing, setIsRefreshing] = useState(false)
+  const handleRefresh = async () => {
+    if (!onRefresh || isRefreshing) return
+    setIsRefreshing(true)
+    try {
+      await onRefresh()
+    } finally {
+      setTimeout(() => setIsRefreshing(false), 500)
+    }
+  }
+  const [scale, setScale] = useState(() => {
+    const saved = Number(localStorage.getItem('pizarra-zoom'))
+    return Number.isFinite(saved) && saved >= 0.7 && saved <= 1.4 ? saved : 1
+  })
+  const [pan, setPan] = useState<{ x: number; y: number }>(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('pizarra-pan') || '{}')
+      return Number.isFinite(saved.x) && Number.isFinite(saved.y) ? saved : { x: 0, y: 0 }
+    } catch { return { x: 0, y: 0 } }
+  })
   const [isPanning, setIsPanning] = useState(false)
   const [showActivityLog, setShowActivityLog] = useState(false)
   const panStart = useRef<{ x: number; y: number; panX: number; panY: number } | null>(null)
   const containerRef = useRef<HTMLDivElement>(null)
   const boardRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => { localStorage.setItem('pizarra-zoom', String(scale)) }, [scale])
+  useEffect(() => { localStorage.setItem('pizarra-pan', JSON.stringify(pan)) }, [pan])
 
   const filterList = [
     { key: 'Pendientes', count: counts[1] },
@@ -131,17 +156,6 @@ export function BoardSection({
     })
   }
 
-  const focusNote = (n: Note) => {
-    setScale(1)
-    const rect = containerRef.current?.getBoundingClientRect()
-    const targetW = rect ? rect.width : 900
-    const targetH = rect ? rect.height : 600
-    setPan({
-      x: Math.round(targetW / 2 - n.x - 130),
-      y: Math.round(targetH / 2 - n.y - 80)
-    })
-  }
-
   return (
     <section className="board-page">
       <div className="toolbar">
@@ -191,27 +205,6 @@ export function BoardSection({
           )}
         </div>
 
-        {!showActivityLog && notes.length > 0 && (
-          <div className="toolbar-quick-notes">
-            <span className="quick-notes-label">Ir a nota:</span>
-            <div className="quick-notes-chips">
-              {notes.slice(0, 6).map((n: Note) => (
-                <button
-                  key={n.id}
-                  className="quick-note-btn"
-                  onClick={() => focusNote(n)}
-                  title={`Centrar "${n.text}"`}
-                >
-                  <Navigation size={11} strokeWidth={2.4} />
-                  <span>
-                    {n.text.slice(0, 18)}
-                    {n.text.length > 18 ? '…' : ''}
-                  </span>
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
       </div>
 
       {showActivityLog ? (
@@ -258,6 +251,27 @@ export function BoardSection({
               <Focus size={13} strokeWidth={2.2} />
               <span>Centrar</span>
             </button>
+            {onReorganize && (
+              <button
+                className="zoom-btn-center"
+                onClick={onReorganize}
+                title="Acomodar notas ordenadas en cuadrícula limpia"
+              >
+                <LayoutGrid size={13} strokeWidth={2.2} />
+                <span>Acomodar</span>
+              </button>
+            )}
+            {onRefresh && (
+              <button
+                className="zoom-btn-center"
+                onClick={handleRefresh}
+                title="Sincronizar y recargar notas desde Google Sheets"
+                disabled={isRefreshing}
+              >
+                <RefreshCw size={13} strokeWidth={2.2} className={isRefreshing ? "spin" : "" } />
+                <span>{isRefreshing ? "Actualizando…" : "Actualizar"}</span>
+              </button>
+            )}
           </div>
 
           <div
@@ -342,9 +356,11 @@ function NoteCard({
   const start = useRef<{ x: number; y: number; l: number; t: number } | null>(null)
   const [isDragging, setIsDragging] = useState(false)
   const [localPos, setLocalPos] = useState({ x: note.x, y: note.y })
+  const localPosRef = useRef({ x: note.x, y: note.y })
   const [showAssign, setShowAssign] = useState(false)
 
   useEffect(() => {
+    localPosRef.current = { x: note.x, y: note.y }
     setLocalPos({ x: note.x, y: note.y })
   }, [note.x, note.y])
 
@@ -359,15 +375,17 @@ function NoteCard({
   const move = (e: React.PointerEvent) => {
     if (!start.current) return
     const currentScale = scale || 1
-    setLocalPos({
+    const next = {
       x: Math.max(0, start.current.l + (e.clientX - start.current.x) / currentScale),
       y: Math.max(0, start.current.t + (e.clientY - start.current.y) / currentScale)
-    })
+    }
+    localPosRef.current = next
+    setLocalPos(next)
   }
 
   const up = () => {
     if (start.current && isDragging) {
-      update(note.id, { x: Math.round(localPos.x), y: Math.round(localPos.y) })
+      update(note.id, { x: Math.round(localPosRef.current.x), y: Math.round(localPosRef.current.y) })
     }
     start.current = null
     setIsDragging(false)
@@ -380,7 +398,13 @@ function NoteCard({
       className={`card ${note.color} ${note.status === 'HECHO' ? 'done' : ''} ${
         note.pinned ? 'is-pinned' : ''
       } ${isDragging ? 'dragging' : ''}`}
-      style={{ left: localPos.x, top: localPos.y, width: note.width, minHeight: note.height }}
+      style={{
+        left: localPos.x,
+        top: localPos.y,
+        width: note.width,
+        minHeight: note.height,
+        transition: isDragging ? "none" : "left 240ms cubic-bezier(0.2, 0, 0, 1), top 240ms cubic-bezier(0.2, 0, 0, 1)"
+      }}
       onPointerDown={down}
       onPointerMove={move}
       onPointerUp={up}
@@ -437,6 +461,10 @@ function NoteCard({
 
       <h3 className="card-title">{note.text}</h3>
 
+      {note.status === 'HECHO' && note.completedAt && (
+        <span className="note-completed-date">Hecha el {new Intl.DateTimeFormat('es-AR', { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(note.completedAt))}</span>
+      )}
+
       <div className="card-meta">
         {(note.date || note.time) && (
           <span className={`date-badge ${isOverdue ? 'date-overdue' : ''}`}>
@@ -457,12 +485,12 @@ function NoteCard({
           className="btn-action-status"
           onClick={() =>
             update(note.id, {
-              status: note.status === 'HECHO' ? 'PENDIENTE' : 'HECHO',
-              completedAt: note.status === 'HECHO' ? undefined : new Date().toISOString()
+              status: note.status === 'PENDIENTE' ? 'HECHO' : 'PENDIENTE',
+              completedAt: note.status === 'PENDIENTE' ? new Date().toISOString() : undefined
             })
           }
         >
-          {note.status === 'HECHO' ? (
+          {note.status !== 'PENDIENTE' ? (
             <>
               <RotateCcw size={12} strokeWidth={2} /> Reabrir
             </>

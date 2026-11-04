@@ -425,6 +425,18 @@ export function ActivityModal({ initial, isEdit, defaultRole = 'RAC', onSave, on
           )}
         </div>
 
+        <div className="form-block">
+          <span className="form-label">Responsable habitual</span>
+          <div className="segmented-control">
+            {(['RAC', 'ANALISTA'] as Role[]).map(r => (
+              <button type="button" key={r} className={responsible === r ? 'active' : ''}
+                onClick={() => setResponsible(r)} title={ROLE_LONG[r]}>
+                {ROLE_LABEL[r]}
+              </button>
+            ))}
+          </div>
+        </div>
+
         {/* Resumen / Confirmación clara al guardar */}
         <div className="activity-summary-banner" style={{
           background: 'var(--color-bg-subtle, #f1f5f9)',
@@ -457,30 +469,13 @@ export function ActivityModal({ initial, isEdit, defaultRole = 'RAC', onSave, on
           className="btn-advanced-toggle"
           onClick={() => setShowAdvanced(s => !s)}
         >
-          <span>{showAdvanced ? 'Menos opciones' : 'Opciones avanzadas (responsable, verbo, aviso...)'}</span>
+          <span>{showAdvanced ? 'Menos opciones' : 'Opciones avanzadas (modalidad, verbo, aviso...)'}</span>
           {showAdvanced ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
         </button>
 
         {showAdvanced && (
           <div className="advanced-box">
             <div className="form-grid-2">
-              <div className="form-block">
-                <span className="form-label">Responsable habitual</span>
-                <div className="segmented-control">
-                  {(['RAC', 'ANALISTA'] as Role[]).map(r => (
-                    <button
-                      type="button"
-                      key={r}
-                      className={responsible === r ? 'active' : ''}
-                      onClick={() => setResponsible(r)}
-                      title={ROLE_LONG[r]}
-                    >
-                      {ROLE_LABEL[r]}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
               <div className="form-block">
                 <span className="form-label">Modalidad de cumplimiento</span>
                 <div className="segmented-control">

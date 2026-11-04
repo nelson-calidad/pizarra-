@@ -19,6 +19,8 @@ const LS_QUEUE = 'mi-tablero-sync-queue'
 const LS_FAILED = 'mi-tablero-sync-failed'
 
 const envUrl = (import.meta.env?.VITE_GOOGLE_SCRIPT_URL as string | undefined) || ''
+const envKey = (import.meta.env?.VITE_GOOGLE_SCRIPT_KEY as string | undefined) || ''
+const DEFAULT_KEY = '1234'
 
 const ls = {
   get(k: string) {
@@ -38,7 +40,7 @@ export function getApiUrl(): string {
   return (ls.get(LS_URL) || envUrl || DEFAULT_URL).trim()
 }
 export function getAccessKey(): string {
-  return (ls.get(LS_KEY) || '').trim()
+  return (ls.get(LS_KEY) || envKey || DEFAULT_KEY).trim()
 }
 export function getSessionToken(): string {
   return (ls.get(LS_SESSION_TOKEN) || '').trim()
@@ -218,7 +220,11 @@ export async function checkSession(): Promise<boolean> {
     }
     clearSession()
     return false
-  } catch {
+  } catch (e) {
+    if (e instanceof AuthError) {
+      clearSession()
+      return false
+    }
     return !!getAuthUser()
   }
 }
@@ -305,6 +311,7 @@ export function enqueue(action: string, id?: string, data?: unknown) {
 
 export function retryNow() {
   offline = false
+  authFailed = false
   lastError = ''
   for (const op of queue) op.retries = 0
   void flushQueue()

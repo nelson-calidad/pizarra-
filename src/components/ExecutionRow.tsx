@@ -176,6 +176,10 @@ export function ExecutionRow({
               {execution.branch === 'AMBAS' ? 'Jujuy y Salta' : BRANCH_LABEL[execution.branch]}
             </span>
 
+            <span className="exec-responsible-pill" title="Responsable habitual de esta actividad">
+              Responsable: {ROLE_LABEL[activity?.responsible || execution.executor]}
+            </span>
+
             {hideTitle && <span className="subrow-sep">·</span>}
 
             {!hideTitle && mode === 'CONJUNTA' && (

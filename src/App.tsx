@@ -222,8 +222,8 @@ export default function App() {
   }, [])
 
   // Prioridad 2: Recarga secundaria asíncrona (Notas y Personas) sin bloquear Agenda
-  const reloadSecondaryData = useCallback(async () => {
-    if (isReloadingSecondaryRef.current) return
+  const reloadSecondaryData = useCallback(async (force = false) => {
+    if (isReloadingSecondaryRef.current && !force) return
     isReloadingSecondaryRef.current = true
     try {
       const [freshNotes, freshPeople] = await Promise.all([
@@ -280,6 +280,9 @@ export default function App() {
     const onVisible = () => {
       if (document.visibilityState === 'visible') {
         void reloadPlanner()
+        if (section === 'board') {
+          void reloadSecondaryData()
+        }
       }
     }
     document.addEventListener('visibilitychange', onVisible)
@@ -288,6 +291,9 @@ export default function App() {
     const timer = setInterval(() => {
       if (document.visibilityState === 'visible') {
         void reloadPlanner()
+        if (section === 'board') {
+          void reloadSecondaryData()
+        }
       }
     }, 12000)
 
@@ -296,7 +302,14 @@ export default function App() {
       window.removeEventListener('focus', onVisible)
       clearInterval(timer)
     }
-  }, [isAuthenticated, reloadPlanner])
+  }, [isAuthenticated, section, reloadPlanner, reloadSecondaryData])
+
+  // Sincronización al ingresar a la Pizarra
+  useEffect(() => {
+    if (section === 'board' && isAuthenticated) {
+      void reloadSecondaryData(true)
+    }
+  }, [section, isAuthenticated, reloadSecondaryData])
 
   // 3. Actualización tras operaciones confirmadas en Sheets (para recibir cambios del otro operador)
   useEffect(() => {
@@ -464,8 +477,39 @@ export default function App() {
 
   const createNote = (text: string, date?: string, assignee?: string) => {
     if (!text.trim()) return
-    const colIndex = notes.length % 3
-    const rowIndex = Math.floor((notes.length % 9) / 3)
+    // Buscar el primer lugar libre considerando ÚNICAMENTE las notas pendientes visibles
+    const active = notes.filter(n => n.status === 'PENDIENTE')
+    const COLS = 3
+    const COL_WIDTH = 300
+    const ROW_HEIGHT = 190
+    const START_X = 20
+    const START_Y = 20
+
+    let position = { x: START_X, y: START_Y }
+    for (let slot = 0; slot < 500; slot++) {
+      const col = slot % COLS
+      const row = Math.floor(slot / COLS)
+      const candX = START_X + col * COL_WIDTH
+      const candY = START_Y + row * ROW_HEIGHT
+
+      const isOccupied = active.some(note => {
+        const nx = note.x ?? 0
+        const ny = note.y ?? 0
+        const nw = note.width || 264
+        const nh = note.height || 155
+        return (
+          candX < nx + nw - 20 &&
+          candX + 264 - 20 > nx &&
+          candY < ny + nh - 20 &&
+          candY + 155 - 20 > ny
+        )
+      })
+
+      if (!isOccupied) {
+        position = { x: candX, y: candY }
+        break
+      }
+    }
     const n: Note = {
       id: crypto.randomUUID(),
       text: text.trim(),
@@ -476,8 +520,8 @@ export default function App() {
       assignee: assignee || (activeMember !== 'Todos' ? activeMember : undefined),
       color: 'yellow',
       pinned: false,
-      x: 80 + colIndex * 280,
-      y: 120 + rowIndex * 180,
+      x: position.x,
+      y: position.y,
       width: 264,
       height: 155,
       createdAt: new Date().toISOString()
@@ -486,6 +530,47 @@ export default function App() {
     enqueue('createNote', n.id, toSheet(n))
     setNoteComposer(false)
     setSelectedNote(n)
+  }
+
+  const reorganizeNotes = () => {
+    if (shownNotes.length === 0) return
+    const COLS = 3
+    const COL_WIDTH = 300
+    const ROW_HEIGHT = 190
+    const START_X = 20
+    const START_Y = 20
+
+    const sorted = [...shownNotes].sort((a, b) => {
+      if (a.pinned !== b.pinned) return a.pinned ? -1 : 1
+      const yDiff = (a.y ?? 0) - (b.y ?? 0)
+      if (Math.abs(yDiff) > 80) return yDiff
+      return (a.x ?? 0) - (b.x ?? 0)
+    })
+
+    const updates = sorted.map((n, index) => {
+      const col = index % COLS
+      const row = Math.floor(index / COLS)
+      return {
+        id: n.id,
+        x: START_X + col * COL_WIDTH,
+        y: START_Y + row * ROW_HEIGHT
+      }
+    })
+
+    const now = new Date().toISOString()
+    const updateMap = new Map(updates.map(u => [u.id, u]))
+
+    setNotes(prev =>
+      prev.map(n => {
+        const u = updateMap.get(n.id)
+        if (!u) return n
+        return { ...n, x: u.x, y: u.y, updatedAt: now }
+      })
+    )
+
+    updates.forEach(u => {
+      enqueue('updateNote', u.id, toSheet({ x: u.x, y: u.y, updatedAt: now }))
+    })
   }
 
   const convertNoteToActivity = (n: Note) => {
@@ -837,7 +922,7 @@ export default function App() {
   }
 
   return (
-    <div className="app">
+    <div className={`app ${section === 'board' ? 'app-board' : ''}`}>
       {/* BARRA LATERAL MINIMALISTA: ÚNICAMENTE 2 SECCIONES (AGENDA Y PIZARRA) */}
       <aside className="sidebar">
         <div className="brand">
@@ -1155,6 +1240,8 @@ export default function App() {
               people={people}
               activeMember={activeMember}
               setActiveMember={setActiveMember}
+              onReorganize={reorganizeNotes}
+              onRefresh={() => reloadSecondaryData(true)}
             />
           )}
 

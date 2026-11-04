@@ -1384,6 +1384,7 @@ function CatalogView({
   const [filterTab, setFilterTab] = useState<'ACTIVAS' | 'PAUSADAS' | 'TODAS' | 'ELIMINADAS'>('ACTIVAS')
   const [openGroup, setOpenGroup] = useState<string | null>(null)
   const [activeMenuId, setActiveMenuId] = useState<string | null>(null)
+  const [menuOpensUp, setMenuOpensUp] = useState(false)
 
   // Conteos reales sobre actividades maestras
   const masterActivities = useMemo(
@@ -1604,7 +1605,7 @@ function CatalogView({
             return (
               <div
                 key={sec.freq}
-                className={`catalog-group-section ${isOpen ? 'is-open' : ''}`}
+                className={`catalog-group-section ${isOpen ? 'is-open' : ''} ${sec.items.some(act => act.id === activeMenuId) ? 'has-open-menu' : ''}`}
               >
                 <button
                   type="button"
@@ -1660,11 +1661,18 @@ function CatalogView({
                               <button
                                 type="button"
                                 className="btn-catalog-more"
-                                onClick={() =>
-                                  setActiveMenuId(activeMenuId === act.id ? null : act.id)
-                                }
+                                onClick={e => {
+                                  if (activeMenuId === act.id) {
+                                    setActiveMenuId(null)
+                                    return
+                                  }
+                                  const rect = e.currentTarget.getBoundingClientRect()
+                                  setMenuOpensUp(window.innerHeight - rect.bottom < 190 && rect.top > 190)
+                                  setActiveMenuId(act.id)
+                                }}
                                 title="Opciones"
                                 aria-label="Opciones de actividad"
+                                aria-expanded={activeMenuId === act.id}
                               >
                                 <MoreVertical size={16} />
                               </button>
@@ -1675,7 +1683,7 @@ function CatalogView({
                                     className="catalog-menu-backdrop"
                                     onClick={() => setActiveMenuId(null)}
                                   />
-                                  <div className="catalog-dropdown-menu">
+                                  <div className={`catalog-dropdown-menu ${menuOpensUp ? 'opens-up' : ''}`}>
                                     <button
                                       type="button"
                                       className="catalog-dropdown-item"

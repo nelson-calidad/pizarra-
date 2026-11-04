@@ -10,6 +10,48 @@
   background-color: var(--bg);
 }
 
+@media (min-width: 821px) {
+  .app-board .sidebar {
+    width: 42px;
+    padding-left: 3px;
+    padding-right: 3px;
+    overflow: hidden;
+    transition: width 180ms ease, padding 180ms ease;
+  }
+  .app-board .sidebar:hover,
+  .app-board .sidebar:focus-within {
+    width: var(--sidebar-width);
+    padding-left: 16px;
+    padding-right: 16px;
+    overflow: visible;
+  }
+  .app-board .sidebar:not(:hover):not(:focus-within) .brand-info,
+  .app-board .sidebar:not(:hover):not(:focus-within) .nav-label,
+  .app-board .sidebar:not(:hover):not(:focus-within) .sidebar-section,
+  .app-board .sidebar:not(:hover):not(:focus-within) .sidebar-footer,
+  .app-board .sidebar:not(:hover):not(:focus-within) .badge-count {
+    display: none;
+  }
+  .app-board .sidebar:not(:hover):not(:focus-within) .brand { padding-left: 0; }
+  .app-board .sidebar:not(:hover):not(:focus-within) .nav-item { padding-left: 0; padding-right: 0; justify-content: center; }
+  .app-board .main-content { margin-left: 42px; }
+}
+
+.app-board .canvas-zoom-control {
+  top: 8px;
+  right: 10px;
+  height: 28px;
+  opacity: .75;
+}
+.app-board .canvas-zoom-control:hover,
+.app-board .canvas-zoom-control:focus-within { opacity: 1; }
+.app-board .zoom-btn { padding: 0 8px; }
+.app-board .zoom-value { padding: 0 7px; }
+.app-board .zoom-btn-center { padding: 0 8px; }
+
+.note-completed-date { font-size: 11px; color: var(--text-secondary); margin-top: 8px; }
+.exec-responsible-pill { font-size: 11px; color: var(--text-secondary); white-space: nowrap; }
+
 /* ==========================================================================
    1. SIDEBAR (Ancho exacto 248px)
    ========================================================================== */
@@ -782,6 +824,14 @@
 
 .zoom-btn-center:hover {
   background: var(--accent-soft);
+}
+
+@keyframes spinSync {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+.spin {
+  animation: spinSync 0.9s linear infinite;
 }
 
 /* Lienzo Canvas con Dot Grid sutil y Pan natural */
@@ -4155,6 +4205,12 @@
   border-color: #cbd5e1;
 }
 
+.catalog-group-section.has-open-menu {
+  position: relative;
+  z-index: 102;
+  overflow: visible;
+}
+
 .catalog-group-header {
   width: 100%;
   padding: 12px 16px;
@@ -4329,6 +4385,13 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
+}
+
+.catalog-dropdown-menu.opens-up {
+  top: auto;
+  bottom: 100%;
+  margin-top: 0;
+  margin-bottom: 4px;
 }
 
 .catalog-dropdown-item {

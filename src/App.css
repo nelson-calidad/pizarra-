@@ -7098,3 +7098,584 @@
   padding: 60px 20px;
   text-align: center;
 }
+
+
+/* ==========================================================================
+   AGENDITA DIARIA MINIMALISTA
+   ========================================================================== */
+.daily-agenda-page {
+  flex: 1;
+  padding: 28px 24px 64px;
+  display: flex;
+  justify-content: center;
+  background: var(--bg);
+}
+
+.daily-agenda-shell {
+  width: 100%;
+  max-width: 760px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.daily-agenda-header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding: 4px 2px 2px;
+}
+
+.daily-agenda-kicker {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text-muted);
+  margin-bottom: 2px;
+}
+
+.daily-kicker-dot {
+  color: var(--accent);
+  font-weight: 600;
+  margin-left: 4px;
+}
+
+.daily-agenda-heading {
+  margin: 0;
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  color: var(--text);
+  line-height: 1.15;
+}
+
+.daily-agenda-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.daily-icon-btn,
+.daily-today-btn,
+.daily-date-picker-btn {
+  height: 34px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all var(--transition-fast);
+}
+
+.daily-icon-btn,
+.daily-date-picker-btn {
+  width: 34px;
+  position: relative;
+}
+
+.daily-today-btn {
+  padding: 0 12px;
+}
+
+.daily-today-btn.is-today {
+  background: var(--accent-soft);
+  border-color: var(--accent-soft-border);
+  color: var(--accent);
+}
+
+.daily-icon-btn:hover,
+.daily-today-btn:hover,
+.daily-date-picker-btn:hover {
+  border-color: #cbd5e1;
+  color: var(--text);
+  background: #ffffff;
+}
+
+.daily-date-picker-btn input[type='date'] {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+  width: 100%;
+  height: 100%;
+}
+
+/* Tira semanal */
+.daily-week-strip {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.daily-week-pill {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 9px 4px 8px;
+  border-radius: 12px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: all var(--transition-fast);
+}
+
+.daily-week-pill:hover {
+  background: var(--surface);
+  border-color: var(--border-soft);
+}
+
+.daily-week-pill.today .daily-week-num {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.daily-week-pill.selected {
+  background: var(--surface);
+  border-color: var(--accent-soft-border);
+  box-shadow: var(--shadow-xs);
+  color: var(--text);
+}
+
+.daily-week-label {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+.daily-week-num {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.daily-week-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: transparent;
+}
+
+.daily-week-dot.has-items {
+  background: var(--accent);
+}
+
+/* Entrada rápida */
+.daily-composer {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 10px 12px 10px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.03);
+  transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
+}
+
+.daily-composer:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-glow);
+}
+
+.daily-composer-main {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1;
+  min-width: 0;
+}
+
+.daily-composer-plus {
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.daily-composer-input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  font-size: 14.5px;
+  color: var(--text);
+  padding: 6px 0;
+}
+
+.daily-composer-input::placeholder {
+  color: var(--text-muted);
+}
+
+.daily-composer-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.daily-time-chip,
+.daily-scope-chip {
+  height: 30px;
+  padding: 0 9px;
+  border-radius: 8px;
+  border: 1px solid var(--border-soft);
+  background: var(--bg);
+  color: var(--text-secondary);
+  font-size: 11.5px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+  transition: all var(--transition-fast);
+}
+
+.daily-time-chip input[type='time'] {
+  border: 0;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  width: 68px;
+  outline: 0;
+  cursor: pointer;
+}
+
+.daily-scope-chip.shared {
+  background: var(--accent-soft);
+  border-color: var(--accent-soft-border);
+  color: var(--accent);
+}
+
+.daily-add-btn {
+  height: 32px;
+  padding: 0 14px;
+  border-radius: 9px;
+  border: 0;
+  background: var(--accent);
+  color: #ffffff;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: opacity var(--transition-fast), background var(--transition-fast);
+}
+
+.daily-add-btn:hover:not(:disabled) {
+  background: var(--accent-hover);
+}
+
+.daily-add-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* Tarjeta principal de tareas */
+.daily-card,
+.daily-overdue-box,
+.daily-scheduled-box {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  overflow: hidden;
+}
+
+.daily-overdue-box {
+  background: #fffcf7;
+  border-color: #f3e4cd;
+}
+
+.daily-scheduled-box {
+  background: rgba(255, 255, 255, 0.72);
+  border-color: var(--border-soft);
+}
+
+.daily-section-bar,
+.daily-scheduled-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 16px;
+}
+
+.daily-section-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  border: 0;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 0;
+}
+
+.daily-section-toggle.muted {
+  color: var(--text-muted);
+  padding: 12px 16px;
+  width: 100%;
+  border-top: 1px solid var(--border-soft);
+}
+
+.daily-section-toggle em {
+  font-style: normal;
+  font-weight: 600;
+  color: var(--text-muted);
+  background: var(--bg);
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  margin-left: 2px;
+}
+
+.daily-section-toggle svg.rotated {
+  transform: rotate(-90deg);
+}
+
+.daily-text-action {
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 4px 6px;
+  border-radius: 6px;
+}
+
+.daily-text-action:hover {
+  background: var(--accent-soft);
+}
+
+.daily-empty {
+  padding: 36px 20px;
+  text-align: center;
+}
+
+.daily-empty p {
+  margin: 0 0 4px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.daily-empty span {
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+
+.daily-list {
+  list-style: none;
+  margin: 0;
+  padding: 4px 0;
+}
+
+.daily-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 16px;
+  border-bottom: 1px solid var(--border-soft);
+  transition: background var(--transition-fast);
+}
+
+.daily-item:last-child {
+  border-bottom: 0;
+}
+
+.daily-item:hover {
+  background: #fafbfd;
+}
+
+.daily-check {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 1.7px solid #cbd5e1;
+  background: #ffffff;
+  color: #ffffff;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: all var(--transition-fast);
+}
+
+.daily-check:hover {
+  border-color: var(--accent);
+}
+
+.daily-check.checked {
+  background: #10b981;
+  border-color: #10b981;
+}
+
+.daily-item-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.daily-item-text-btn,
+.daily-exec-btn {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  text-align: left;
+  cursor: pointer;
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.daily-item-text {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--text);
+  line-height: 1.4;
+}
+
+.daily-item.is-done .daily-item-text {
+  text-decoration: line-through;
+  color: var(--text-muted);
+  font-weight: 400;
+}
+
+.daily-inline-input {
+  width: 100%;
+  border: 1px solid var(--accent);
+  border-radius: 7px;
+  padding: 4px 8px;
+  font-size: 14px;
+  color: var(--text);
+  outline: 0;
+  background: #ffffff;
+}
+
+.daily-item-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+.daily-meta-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--bg);
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.daily-meta-pill.shared {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.daily-item-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  opacity: 0;
+  transition: opacity var(--transition-fast);
+}
+
+.daily-item:hover .daily-item-actions,
+.daily-item:focus-within .daily-item-actions {
+  opacity: 1;
+}
+
+.daily-mini-btn {
+  height: 27px;
+  padding: 0 8px;
+  border-radius: 7px;
+  border: 1px solid var(--border-soft);
+  background: #ffffff;
+  color: var(--text-secondary);
+  font-size: 11.5px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+  transition: all var(--transition-fast);
+}
+
+.daily-mini-btn:hover {
+  border-color: #cbd5e1;
+  color: var(--text);
+}
+
+.daily-mini-btn.danger:hover {
+  background: #fef2f2;
+  border-color: #fecaca;
+  color: #dc2626;
+}
+
+.daily-scheduled-body {
+  border-top: 1px solid var(--border-soft);
+}
+
+.daily-scheduled-empty {
+  margin: 0;
+  padding: 16px;
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+
+.planner-back-bar {
+  padding: 10px 28px 0;
+}
+
+.planner-back-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-secondary);
+  border-radius: 999px;
+  padding: 6px 13px;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all var(--transition-fast);
+}
+
+.planner-back-btn:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+@media (max-width: 720px) {
+  .daily-agenda-page {
+    padding: 16px 14px 48px;
+  }
+  .daily-composer {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 12px;
+  }
+  .daily-composer-meta {
+    justify-content: flex-end;
+  }
+  .daily-item-actions {
+    opacity: 1;
+  }
+}

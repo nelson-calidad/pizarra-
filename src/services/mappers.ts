@@ -53,7 +53,7 @@ const NOTE_MAP: Record<string, string> = {
   assignee: 'RESPONSABLE', color: 'COLOR', pinned: 'FIJADA',
   x: 'X', y: 'Y', width: 'ANCHO', height: 'ALTO',
   createdAt: 'CREADO_EN', updatedAt: 'ACTUALIZADO_EN',
-  completedAt: 'COMPLETADO_EN', checklistCount: 'CHECKLIST_TOTAL', checklistDone: 'CHECKLIST_HECHOS'
+  completedAt: 'COMPLETADO_EN', noteType: 'TIPO', checklistCount: 'CHECKLIST_TOTAL', checklistDone: 'CHECKLIST_HECHOS'
 }
 
 export const toSheet = (n: Partial<Note>) => {
@@ -79,7 +79,8 @@ export const fromSheet = (n: Record<string, unknown>): Note => ({
   height: Number(n.ALTO) || 155,
   createdAt: str(n.CREADO_EN) || new Date().toISOString(),
   updatedAt: optStr(n.ACTUALIZADO_EN),
-  completedAt: optStr(n.COMPLETADO_EN)
+  completedAt: optStr(n.COMPLETADO_EN),
+  noteType: str(n.TIPO).trim().toUpperCase() === 'AGENDA' ? 'AGENDA' : 'NOTA'
 })
 
 export const fromSheetPerson = (n: Record<string, unknown>): Person => ({

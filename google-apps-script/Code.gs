@@ -256,9 +256,25 @@ function route_(p, isWrite) {
 
     if (a === 'setupSpreadsheet') return { success: true, data: setupSpreadsheet(), message: 'Hojas preparadas' };
 
-    // NOTAS (compatibilidad total con versión previa)
-    if (a === 'getNotes')     return { success: true, data: readAll_('NOTAS') };
-    if (a === 'getNote')      return { success: true, data: readAll_('NOTAS').find(n => n.ID === p.id) || null };
+    // NOTAS (compatibilidad total con versión previa + privacidad de pizarra RAC)
+    if (a === 'getNotes') {
+      let rows = readAll_('NOTAS');
+      if (authenticatedUser === 'ANALISTA') {
+        rows = rows.filter(n => {
+          const r = String(n.RESPONSABLE || '').trim().toUpperCase();
+          return r !== 'RAC' && r !== 'NELSON';
+        });
+      }
+      return { success: true, data: rows };
+    }
+    if (a === 'getNote') {
+      const found = readAll_('NOTAS').find(n => n.ID === p.id) || null;
+      if (found && authenticatedUser === 'ANALISTA') {
+        const r = String(found.RESPONSABLE || '').trim().toUpperCase();
+        if (r === 'RAC' || r === 'NELSON') return { success: true, data: null };
+      }
+      return { success: true, data: found };
+    }
     if (a === 'createNote')   return createNote_(Object.assign({}, p.data || {}, { ACTOR: authenticatedUser }));
     if (a === 'updateNote' || a === 'moveNote') return update_('NOTAS', p.id, p.data || {}, true);
     if (a === 'deleteNote')   return del_('NOTAS', p.id);
@@ -442,7 +458,7 @@ function initPeople_() {
   const sh = SpreadsheetApp.getActive().getSheetByName('PERSONAS');
   if (!sh || sh.getLastRow() > 1) return;
   const now = new Date().toISOString();
-  const defaults = ['Nelson', 'Melisa Condori', 'Equipo'];
+  const defaults = ['RAC', 'Analista', 'Compartida'];
   defaults.forEach((name, i) => {
     sh.appendRow([Utilities.getUuid(), name, true, i, now, now]);
   });

@@ -23,6 +23,7 @@ export type Note = {
   createdAt: string
   updatedAt?: string
   completedAt?: string
+  noteType?: 'NOTA' | 'AGENDA'
   checklistCount?: number
   checklistDone?: number
 }

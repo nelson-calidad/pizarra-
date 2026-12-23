@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
-  LayoutGrid, CalendarDays, Search, Plus, Settings, X,
+  LayoutGrid, CalendarDays, Search, Plus, Settings, X, Lock, ArrowLeft,
   User, Users, StickyNote, CalendarClock, LogOut, MoreVertical, Edit3, Trash2
 } from 'lucide-react'
 import './App.css'
@@ -16,7 +16,7 @@ import {
 import {
   activityToSheet, eventToSheet, executionToSheet
 } from './services/mappers'
-import { addDays, endOfMonth, startOfMonth, todayISO } from './lib/dates'
+import { addDays, todayISO } from './lib/dates'
 import {
   buildExecutions, deduplicateActivities, isHistoricalExecution, pendingMaterialization,
   reconcileAfterRuleChange, ruleChanged, statusPatch
@@ -26,14 +26,20 @@ import type { ActivityTemplate } from './lib/templates'
 
 import { BoardSection, NoteDetail, isNoteOverdue } from './components/BoardSection'
 import { AgendaSection } from './components/AgendaSection'
+import { DailyAgendaSection } from './components/DailyAgendaSection'
 import { ActivityModal } from './components/ActivityModal'
 import { ExecutionDetail } from './components/ExecutionDetail'
 import { EventsPanel } from './components/EventsPanel'
 import { SettingsModal } from './components/SettingsModal'
 import { LoginModal } from './components/LoginModal'
 
-const BASE_PEOPLE = ['Nelson', 'Analista']
-const LEGACY_REMOVED_PEOPLE = ['Melisa Condori', 'Equipo']
+const BASE_PEOPLE = ['RAC', 'Analista', 'Compartida']
+const LEGACY_REMOVED_PEOPLE = ['Melisa Condori', 'Equipo', 'Nelson']
+
+function isRacPrivateBoard(name?: string): boolean {
+  const clean = (name || '').trim().toUpperCase()
+  return clean === 'RAC' || clean === 'NELSON'
+}
 
 function useSyncSnapshot(): SyncSnapshot {
   const [snap, setSnap] = useState<SyncSnapshot>(() => getSyncSnapshot())
@@ -62,8 +68,9 @@ export default function App() {
   const today = todayISO()
   const tomorrow = addDays(today, 1)
 
-  // Navegación principal. Vista inicial: Agenda (Hoy)
+  // Navegación principal. Vista inicial: Agenda (agendita diaria minimalista)
   const [section, setSection] = useState<Section>('agenda')
+  const [showFullPlanner, setShowFullPlanner] = useState(false)
 
   // Autenticación individual verificada en Apps Script
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() => {
@@ -97,6 +104,10 @@ export default function App() {
       if (n.assignee === 'Melisa Condori') {
         migrated = true
         return { ...n, assignee: 'Analista' }
+      }
+      if (n.assignee === 'Nelson') {
+        migrated = true
+        return { ...n, assignee: 'RAC' }
       }
       return n
     })
@@ -236,6 +247,10 @@ export default function App() {
             enqueue('updateNote', n.id, toSheet({ assignee: 'Analista' }))
             return { ...n, assignee: 'Analista' }
           }
+          if (n.assignee === 'Nelson') {
+            enqueue('updateNote', n.id, toSheet({ assignee: 'RAC' }))
+            return { ...n, assignee: 'RAC' }
+          }
           return n
         })
         setNotes(local => mergeWithPending(migrated, local))
@@ -280,7 +295,7 @@ export default function App() {
     const onVisible = () => {
       if (document.visibilityState === 'visible') {
         void reloadPlanner()
-        if (section === 'board') {
+        if (section === 'board' || section === 'agenda') {
           void reloadSecondaryData()
         }
       }
@@ -517,19 +532,63 @@ export default function App() {
       date,
       category: 'General',
       priority: 'NORMAL',
-      assignee: assignee || (activeMember !== 'Todos' ? activeMember : undefined),
+      assignee:
+        assignee ||
+        (activeMember !== 'Todos'
+          ? activeMember
+          : currentUser === 'RAC'
+          ? 'RAC'
+          : 'Analista'),
       color: 'yellow',
       pinned: false,
       x: position.x,
       y: position.y,
       width: 264,
       height: 155,
+      noteType: 'NOTA',
       createdAt: new Date().toISOString()
     }
     setNotes(x => [...x, n])
     enqueue('createNote', n.id, toSheet(n))
     setNoteComposer(false)
     setSelectedNote(n)
+  }
+
+  const createAgendaNote = (data: {
+    text: string
+    date: string
+    time?: string
+    assignee: string
+  }) => {
+    const n: Note = {
+      id: crypto.randomUUID(),
+      text: data.text,
+      description: '',
+      status: 'PENDIENTE',
+      date: data.date,
+      time: data.time,
+      category: 'Agenda',
+      priority: 'NORMAL',
+      assignee: data.assignee,
+      color: 'yellow',
+      pinned: false,
+      x: 0,
+      y: 0,
+      width: 264,
+      height: 155,
+      noteType: 'AGENDA',
+      createdAt: new Date().toISOString()
+    }
+    setNotes(x => [...x, n])
+    enqueue('createNote', n.id, toSheet(n))
+  }
+
+  const toggleAgendaNote = (note: Note) => {
+    const nextStatus = note.status === 'HECHO' ? 'PENDIENTE' : 'HECHO'
+    updateNote(note.id, {
+      status: nextStatus,
+      completedAt: nextStatus === 'HECHO' ? new Date().toISOString() : undefined
+    })
   }
 
   const reorganizeNotes = () => {
@@ -842,10 +901,48 @@ export default function App() {
   }
 
   // ---------------- Datos derivados para Pizarra y Paneles ----------------
+  const visiblePeople = useMemo(() => {
+    if (currentUser === 'ANALISTA') {
+      return people.filter(p => !isRacPrivateBoard(p))
+    }
+    return people
+  }, [people, currentUser])
+
+  useEffect(() => {
+    if (currentUser === 'ANALISTA' && isRacPrivateBoard(activeMember)) {
+      setActiveMember('Analista')
+    }
+  }, [currentUser, activeMember])
+
+  const visibleNotes = useMemo(() => {
+    if (currentUser === 'ANALISTA') {
+      return notes.filter(n => !isRacPrivateBoard(n.assignee))
+    }
+    return notes
+  }, [notes, currentUser])
+
+  const boardNotes = useMemo(
+    () => visibleNotes.filter(n => n.noteType !== 'AGENDA'),
+    [visibleNotes]
+  )
+
+  const agendaNotes = useMemo(
+    () => visibleNotes.filter(n => n.noteType === 'AGENDA'),
+    [visibleNotes]
+  )
+
+  const todayAgendaPendingCount = useMemo(
+    () =>
+      agendaNotes.filter(
+        n => n.status === 'PENDIENTE' && (!n.date || n.date <= today)
+      ).length,
+    [agendaNotes, today]
+  )
+
   const memberNotes = useMemo(() => {
-    if (activeMember === 'Todos') return notes
-    return notes.filter(n => n.assignee === activeMember)
-  }, [notes, activeMember])
+    if (activeMember === 'Todos') return boardNotes
+    return boardNotes.filter(n => n.assignee === activeMember)
+  }, [boardNotes, activeMember])
 
   const pendingNotes = memberNotes.filter(n => n.status === 'PENDIENTE')
   const shownNotes = useMemo(
@@ -877,14 +974,6 @@ export default function App() {
         ),
     [memberNotes, boardFilter, query, today]
   )
-
-  // Contador de ejecuciones pendientes del mes actual para el badge de Agenda
-  const currentMonthPendingCount = useMemo(() => {
-    const mFrom = startOfMonth(today)
-    const mTo = endOfMonth(today)
-    const list = buildExecutions(activities, executions, events, mFrom, mTo)
-    return list.filter(e => e.status === 'PENDIENTE' || e.status === 'EN_CURSO').length
-  }, [activities, executions, events, today])
 
   // Ejecución seleccionada y su historial
   const selectedExecData = useMemo(() => {
@@ -947,8 +1036,8 @@ export default function App() {
               <CalendarDays size={18} strokeWidth={1.9} />
             </span>
             <span className="nav-label">Agenda</span>
-            {currentMonthPendingCount > 0 && (
-              <em className="badge-count">{currentMonthPendingCount}</em>
+            {todayAgendaPendingCount > 0 && (
+              <em className="badge-count">{todayAgendaPendingCount}</em>
             )}
           </button>
 
@@ -982,17 +1071,17 @@ export default function App() {
         {section === 'board' ? (
           <div className="sidebar-section">
             <div className="sidebar-section-header">
-              <span className="sidebar-section-title">NOTAS POR PERSONA</span>
+              <span className="sidebar-section-title">PIZARRAS</span>
               <button
                 className="btn-add-member-small"
                 onClick={() => {
-                  const name = window.prompt('Nombre del miembro del equipo:')
+                  const name = window.prompt('Nombre de la nueva pizarra:')
                   if (name && name.trim()) {
                     addPerson(name.trim())
                     setActiveMember(name.trim())
                   }
                 }}
-                title="Agregar persona"
+                title="Agregar pizarra"
               >
                 <Plus size={13} strokeWidth={2.4} />
               </button>
@@ -1003,16 +1092,19 @@ export default function App() {
                 onClick={() => setActiveMember('Todos')}
               >
                 <Users size={15} strokeWidth={1.9} />
-                <span className="workspace-tab-name">General (Todos)</span>
+                <span className="workspace-tab-name">
+                  {currentUser === 'RAC' ? 'Todas las pizarras' : 'Todas'}
+                </span>
                 <span className="workspace-tab-count">
-                  {notes.filter(n => n.status === 'PENDIENTE').length}
+                  {boardNotes.filter(n => n.status === 'PENDIENTE').length}
                 </span>
               </button>
-              {people.map(p => {
-                const count = notes.filter(
+              {visiblePeople.map(p => {
+                const count = boardNotes.filter(
                   n => n.status === 'PENDIENTE' && n.assignee === p
                 ).length
                 const isSelected = activeMember === p
+                const isPrivateRac = isRacPrivateBoard(p)
                 return (
                   <div
                     key={p}
@@ -1022,23 +1114,36 @@ export default function App() {
                       type="button"
                       className="person-tab-btn"
                       onClick={() => setActiveMember(p)}
+                      title={
+                        isPrivateRac
+                          ? 'Pizarra privada del RAC (oculta para Analista)'
+                          : `Pizarra ${p}`
+                      }
                     >
-                      <User size={15} strokeWidth={1.9} />
+                      {isPrivateRac ? (
+                        <Lock size={14} strokeWidth={2} />
+                      ) : p === 'Compartida' ? (
+                        <Users size={15} strokeWidth={1.9} />
+                      ) : (
+                        <User size={15} strokeWidth={1.9} />
+                      )}
                       <span className="workspace-tab-name">{p}</span>
                       {count > 0 && <span className="workspace-tab-count">{count}</span>}
                     </button>
-                    <button
-                      type="button"
-                      className="person-menu-btn"
-                      onClick={e => {
-                        e.stopPropagation()
-                        setPersonMenuOpen(personMenuOpen === p ? null : p)
-                      }}
-                      title={`Opciones de ${p}`}
-                      aria-label={`Opciones de ${p}`}
-                    >
-                      <MoreVertical size={13} strokeWidth={2} />
-                    </button>
+                    {!BASE_PEOPLE.includes(p) && (
+                      <button
+                        type="button"
+                        className="person-menu-btn"
+                        onClick={e => {
+                          e.stopPropagation()
+                          setPersonMenuOpen(personMenuOpen === p ? null : p)
+                        }}
+                        title={`Opciones de ${p}`}
+                        aria-label={`Opciones de ${p}`}
+                      >
+                        <MoreVertical size={13} strokeWidth={2} />
+                      </button>
+                    )}
                     {personMenuOpen === p && (
                       <div className="person-context-menu" ref={personMenuRef}>
                         <button
@@ -1060,7 +1165,7 @@ export default function App() {
                           }}
                         >
                           <Trash2 size={13} />
-                          <span>Quitar persona</span>
+                          <span>Quitar pizarra</span>
                         </button>
                       </div>
                     )}
@@ -1070,7 +1175,7 @@ export default function App() {
             </div>
           </div>
         ) : (
-          <div className="sidebar-section" hidden={section !== 'agenda'}>
+          <div className="sidebar-section" hidden={section !== 'agenda' || !showFullPlanner}>
             <div className="sidebar-section-header">
               <span className="sidebar-section-title">SUCURSAL</span>
             </div>
@@ -1243,7 +1348,7 @@ export default function App() {
             <BoardSection
               notes={shownNotes}
               allMemberNotes={memberNotes}
-              archivedCount={notes.filter(n => n.status === 'ARCHIVADO').length}
+              archivedCount={boardNotes.filter(n => n.status === 'ARCHIVADO').length}
               today={today}
               filter={boardFilter}
               setFilter={setBoardFilter}
@@ -1261,7 +1366,7 @@ export default function App() {
               removeNote={removeNote}
               select={setSelectedNote}
               onConvertToActivity={convertNoteToActivity}
-              people={people}
+              people={visiblePeople}
               activeMember={activeMember}
               setActiveMember={setActiveMember}
               onReorganize={reorganizeNotes}
@@ -1269,41 +1374,73 @@ export default function App() {
             />
           )}
 
-          {section === 'agenda' && (
-            <AgendaSection
+          {section === 'agenda' && !showFullPlanner && (
+            <DailyAgendaSection
+              agendaNotes={agendaNotes}
               activities={activities}
               persistedExecutions={executions}
               events={events}
-              notes={notes}
               today={today}
               currentUser={currentUser}
-              personFilter={personFilter}
-              onPersonFilterChange={setPersonFilter}
               branchFilter={branchFilter}
-              onBranchFilterChange={setBranchFilter}
               query={query}
-              onChangeStatus={handleChangeExecStatus}
-              onBatchResolveBacklog={handleBatchResolveBacklog}
-              onChangeExecutor={handleChangeExecutor}
-              onRescheduleExecution={handleRescheduleExecution}
-              onSaveObservation={handleSaveObservation}
+              onAddAgendaNote={createAgendaNote}
+              onToggleAgendaNote={toggleAgendaNote}
+              onUpdateAgendaNote={updateNote}
+              onDeleteAgendaNote={removeNote}
+              onChangeExecutionStatus={(ex, st) => handleChangeExecStatus(ex, st)}
               onSelectExecution={ex => setSelectedExecId(ex.id)}
-              onSelectNote={n => setSelectedNote(n)}
-              onOpenNewActivity={prefill =>
-                setActivityModal({ open: true, initial: prefill, isEdit: false })
-              }
-              onEditActivity={act =>
-                setActivityModal({ open: true, initial: act, isEdit: true })
-              }
-              onDuplicateActivity={duplicateActivity}
-              onTogglePauseActivity={togglePauseActivity}
-              onDeleteActivity={deactivateActivity}
-              onRestoreActivity={reactivateActivity}
-              onOpenEvents={() => setEventsOpen(true)}
-              onQuickCreateTemplate={quickCreateFromTemplate}
-              onImportActivities={handleImportActivities}
-              isLoading={isInitialLoading}
+              onOpenFullPlanner={() => setShowFullPlanner(true)}
             />
+          )}
+
+          {section === 'agenda' && showFullPlanner && (
+            <>
+              <div className="planner-back-bar">
+                <button
+                  type="button"
+                  className="planner-back-btn"
+                  onClick={() => setShowFullPlanner(false)}
+                >
+                  <ArrowLeft size={15} />
+                  <span>Volver a la agendita diaria</span>
+                </button>
+              </div>
+              <AgendaSection
+                activities={activities}
+                persistedExecutions={executions}
+                events={events}
+                notes={boardNotes}
+                today={today}
+                currentUser={currentUser}
+                personFilter={personFilter}
+                onPersonFilterChange={setPersonFilter}
+                branchFilter={branchFilter}
+                onBranchFilterChange={setBranchFilter}
+                query={query}
+                onChangeStatus={handleChangeExecStatus}
+                onBatchResolveBacklog={handleBatchResolveBacklog}
+                onChangeExecutor={handleChangeExecutor}
+                onRescheduleExecution={handleRescheduleExecution}
+                onSaveObservation={handleSaveObservation}
+                onSelectExecution={ex => setSelectedExecId(ex.id)}
+                onSelectNote={n => setSelectedNote(n)}
+                onOpenNewActivity={prefill =>
+                  setActivityModal({ open: true, initial: prefill, isEdit: false })
+                }
+                onEditActivity={act =>
+                  setActivityModal({ open: true, initial: act, isEdit: true })
+                }
+                onDuplicateActivity={duplicateActivity}
+                onTogglePauseActivity={togglePauseActivity}
+                onDeleteActivity={deactivateActivity}
+                onRestoreActivity={reactivateActivity}
+                onOpenEvents={() => setEventsOpen(true)}
+                onQuickCreateTemplate={quickCreateFromTemplate}
+                onImportActivities={handleImportActivities}
+                isLoading={isInitialLoading}
+              />
+            </>
           )}
         </div>
       </main>
@@ -1315,9 +1452,15 @@ export default function App() {
           tomorrow={tomorrow}
           close={() => setNoteComposer(false)}
           create={createNote}
-          people={people}
+          people={visiblePeople}
           addPerson={addPerson}
-          defaultAssignee={activeMember !== 'Todos' ? activeMember : ''}
+          defaultAssignee={
+            activeMember !== 'Todos'
+              ? activeMember
+              : currentUser === 'RAC'
+              ? 'RAC'
+              : 'Analista'
+          }
         />
       )}
 
@@ -1325,8 +1468,8 @@ export default function App() {
       {personToRemove && (
         <RemovePersonModal
           personName={personToRemove}
-          assignedCount={notes.filter(n => n.assignee === personToRemove).length}
-          otherPeople={people.filter(p => p !== personToRemove)}
+          assignedCount={boardNotes.filter(n => n.assignee === personToRemove).length}
+          otherPeople={visiblePeople.filter(p => p !== personToRemove)}
           onConfirm={reassignTo => removePerson(personToRemove, reassignTo)}
           onCancel={() => setPersonToRemove(null)}
         />
@@ -1387,7 +1530,7 @@ export default function App() {
           removeNote={removeNote}
           archiveNote={archiveNote}
           onConvertToActivity={convertNoteToActivity}
-          people={people}
+          people={visiblePeople}
           addPerson={addPerson}
           close={() => setSelectedNote(null)}
           setNotes={setNotes}

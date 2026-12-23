@@ -558,6 +558,15 @@
   flex-direction: column;
 }
 
+.quality-plan-frame {
+  display: block;
+  width: 100%;
+  height: calc(100vh - var(--header-height));
+  height: calc(100dvh - var(--header-height));
+  border: 0;
+  background: #f4f6f8;
+}
+
 /* ==========================================================================
    3. PIZARRÓN (CANVAS VIEW) & TOOLBAR
    ========================================================================== */

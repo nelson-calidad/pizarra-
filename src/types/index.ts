@@ -1,6 +1,6 @@
 export type Status = 'PENDIENTE' | 'HECHO' | 'ARCHIVADO'
 export type View = 'board' | 'today' | 'reminders' | 'calendar' | 'done' | 'archived' | 'activity'
-export type Section = 'board' | 'agenda'
+export type Section = 'board' | 'agenda' | 'quality-plan'
 export type AgendaView = 'today' | 'week' | 'month' | 'backlog'
 export type SyncStatus = 'local' | 'idle' | 'saving' | 'pending' | 'error' | 'offline' | 'auth'
 

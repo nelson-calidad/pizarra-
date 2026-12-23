@@ -62,7 +62,7 @@ export default function App() {
   const today = todayISO()
   const tomorrow = addDays(today, 1)
 
-  // Navegación principal: únicamente DOS secciones (Agenda y Pizarra). Vista inicial: Agenda (Hoy)
+  // Navegación principal. Vista inicial: Agenda (Hoy)
   const [section, setSection] = useState<Section>('agenda')
 
   // Autenticación individual verificada en Apps Script
@@ -356,7 +356,7 @@ export default function App() {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'n') {
         e.preventDefault()
         if (section === 'board') setNoteComposer(true)
-        else setActivityModal({ open: true })
+        else if (section === 'agenda') setActivityModal({ open: true })
       }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault()
@@ -961,6 +961,17 @@ export default function App() {
               <em className="badge-count badge-subtle">{pendingNotes.length}</em>
             )}
           </button>
+          <button
+            type="button"
+            className={`nav-item ${section === 'quality-plan' ? 'active' : ''}`}
+            onClick={() => setSection('quality-plan')}
+            title="Plan de Calidad 2027"
+            aria-label="Plan de Calidad 2027"
+            aria-current={section === 'quality-plan' ? 'page' : undefined}
+          >
+            <span className="nav-icon"><CalendarClock size={18} strokeWidth={1.9} /></span>
+            <span className="nav-label">Plan 2027</span>
+          </button>
         </nav>
 
         {/* Filtros contextuales según la sección activa */}
@@ -1055,7 +1066,7 @@ export default function App() {
             </div>
           </div>
         ) : (
-          <div className="sidebar-section">
+          <div className="sidebar-section" hidden={section !== 'agenda'}>
             <div className="sidebar-section-header">
               <span className="sidebar-section-title">SUCURSAL</span>
             </div>
@@ -1165,7 +1176,7 @@ export default function App() {
             </div>
           </div>
 
-          <div className="header-search-wrap">
+          {section !== 'quality-plan' && <div className="header-search-wrap">
             <Search size={16} strokeWidth={1.9} className="search-icon" />
             <input
               className="header-search-input"
@@ -1191,9 +1202,9 @@ export default function App() {
                 Ctrl K
               </kbd>
             )}
-          </div>
+          </div>}
 
-          <div className="header-actions-group">
+          {section !== 'quality-plan' && <div className="header-actions-group">
             <button
               type="button"
               className="btn-header-secondary"
@@ -1211,10 +1222,18 @@ export default function App() {
               <Plus size={16} strokeWidth={2.4} />
               <span>+ Nueva actividad</span>
             </button>
-          </div>
+          </div>}
         </header>
 
         <div className="view-container">
+          {section === 'quality-plan' && (
+            <iframe
+              className="quality-plan-frame"
+              title="Plan de Calidad 2027"
+              src={`${import.meta.env.BASE_URL}plan-calidad-2027.html`}
+              allowFullScreen
+            />
+          )}
           {section === 'board' && (
             <BoardSection
               notes={shownNotes}
@@ -1631,7 +1650,8 @@ function QuickPalette({
           {(
             [
               ['agenda', 'Ir a Agenda'],
-              ['board', 'Ir a Pizarra']
+              ['board', 'Ir a Pizarra'],
+              ['quality-plan', 'Ir al Plan de Calidad 2027']
             ] as [Section, string][]
           ).map(([s, label]) => (
             <button className="palette-cmd-btn" onClick={() => onGoSection(s)} key={s}>

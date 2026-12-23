@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
-  LayoutGrid, CalendarDays, Search, Plus, Settings, X, Lock, ArrowLeft,
+  LayoutGrid, CalendarDays, Search, Plus, Settings, X, Lock,
   User, Users, StickyNote, CalendarClock, LogOut, MoreVertical, Edit3, Trash2
 } from 'lucide-react'
 import './App.css'
@@ -26,7 +26,6 @@ import type { ActivityTemplate } from './lib/templates'
 
 import { BoardSection, NoteDetail, isNoteOverdue } from './components/BoardSection'
 import { AgendaSection } from './components/AgendaSection'
-import { DailyAgendaSection } from './components/DailyAgendaSection'
 import { ActivityModal } from './components/ActivityModal'
 import { ExecutionDetail } from './components/ExecutionDetail'
 import { EventsPanel } from './components/EventsPanel'
@@ -68,9 +67,8 @@ export default function App() {
   const today = todayISO()
   const tomorrow = addDays(today, 1)
 
-  // Navegación principal. Vista inicial: Agenda (agendita diaria minimalista)
+  // Navegación principal. Vista inicial: Agenda (Hoy)
   const [section, setSection] = useState<Section>('agenda')
-  const [showFullPlanner, setShowFullPlanner] = useState(false)
 
   // Autenticación individual verificada en Apps Script
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() => {
@@ -554,43 +552,6 @@ export default function App() {
     setSelectedNote(n)
   }
 
-  const createAgendaNote = (data: {
-    text: string
-    date: string
-    time?: string
-    assignee: string
-  }) => {
-    const n: Note = {
-      id: crypto.randomUUID(),
-      text: data.text,
-      description: '',
-      status: 'PENDIENTE',
-      date: data.date,
-      time: data.time,
-      category: 'Agenda',
-      priority: 'NORMAL',
-      assignee: data.assignee,
-      color: 'yellow',
-      pinned: false,
-      x: 0,
-      y: 0,
-      width: 264,
-      height: 155,
-      noteType: 'AGENDA',
-      createdAt: new Date().toISOString()
-    }
-    setNotes(x => [...x, n])
-    enqueue('createNote', n.id, toSheet(n))
-  }
-
-  const toggleAgendaNote = (note: Note) => {
-    const nextStatus = note.status === 'HECHO' ? 'PENDIENTE' : 'HECHO'
-    updateNote(note.id, {
-      status: nextStatus,
-      completedAt: nextStatus === 'HECHO' ? new Date().toISOString() : undefined
-    })
-  }
-
   const reorganizeNotes = () => {
     if (shownNotes.length === 0) return
     const COLS = 3
@@ -926,18 +887,10 @@ export default function App() {
     [visibleNotes]
   )
 
-  const agendaNotes = useMemo(
-    () => visibleNotes.filter(n => n.noteType === 'AGENDA'),
-    [visibleNotes]
-  )
-
-  const todayAgendaPendingCount = useMemo(
-    () =>
-      agendaNotes.filter(
-        n => n.status === 'PENDIENTE' && (!n.date || n.date <= today)
-      ).length,
-    [agendaNotes, today]
-  )
+  const todayScheduledPendingCount = useMemo(() => {
+    const list = buildExecutions(activities, executions, events, today, today)
+    return list.filter(e => e.status === 'PENDIENTE' || e.status === 'EN_CURSO').length
+  }, [activities, executions, events, today])
 
   const memberNotes = useMemo(() => {
     if (activeMember === 'Todos') return boardNotes
@@ -1036,8 +989,8 @@ export default function App() {
               <CalendarDays size={18} strokeWidth={1.9} />
             </span>
             <span className="nav-label">Agenda</span>
-            {todayAgendaPendingCount > 0 && (
-              <em className="badge-count">{todayAgendaPendingCount}</em>
+            {todayScheduledPendingCount > 0 && (
+              <em className="badge-count">{todayScheduledPendingCount}</em>
             )}
           </button>
 
@@ -1175,7 +1128,7 @@ export default function App() {
             </div>
           </div>
         ) : (
-          <div className="sidebar-section" hidden={section !== 'agenda' || !showFullPlanner}>
+          <div className="sidebar-section" hidden={section !== 'agenda'}>
             <div className="sidebar-section-header">
               <span className="sidebar-section-title">SUCURSAL</span>
             </div>
@@ -1374,73 +1327,41 @@ export default function App() {
             />
           )}
 
-          {section === 'agenda' && !showFullPlanner && (
-            <DailyAgendaSection
-              agendaNotes={agendaNotes}
+          {section === 'agenda' && (
+            <AgendaSection
               activities={activities}
               persistedExecutions={executions}
               events={events}
+              notes={boardNotes}
               today={today}
               currentUser={currentUser}
+              personFilter={personFilter}
+              onPersonFilterChange={setPersonFilter}
               branchFilter={branchFilter}
+              onBranchFilterChange={setBranchFilter}
               query={query}
-              onAddAgendaNote={createAgendaNote}
-              onToggleAgendaNote={toggleAgendaNote}
-              onUpdateAgendaNote={updateNote}
-              onDeleteAgendaNote={removeNote}
-              onChangeExecutionStatus={(ex, st) => handleChangeExecStatus(ex, st)}
+              onChangeStatus={handleChangeExecStatus}
+              onBatchResolveBacklog={handleBatchResolveBacklog}
+              onChangeExecutor={handleChangeExecutor}
+              onRescheduleExecution={handleRescheduleExecution}
+              onSaveObservation={handleSaveObservation}
               onSelectExecution={ex => setSelectedExecId(ex.id)}
-              onOpenFullPlanner={() => setShowFullPlanner(true)}
+              onSelectNote={n => setSelectedNote(n)}
+              onOpenNewActivity={prefill =>
+                setActivityModal({ open: true, initial: prefill, isEdit: false })
+              }
+              onEditActivity={act =>
+                setActivityModal({ open: true, initial: act, isEdit: true })
+              }
+              onDuplicateActivity={duplicateActivity}
+              onTogglePauseActivity={togglePauseActivity}
+              onDeleteActivity={deactivateActivity}
+              onRestoreActivity={reactivateActivity}
+              onOpenEvents={() => setEventsOpen(true)}
+              onQuickCreateTemplate={quickCreateFromTemplate}
+              onImportActivities={handleImportActivities}
+              isLoading={isInitialLoading}
             />
-          )}
-
-          {section === 'agenda' && showFullPlanner && (
-            <>
-              <div className="planner-back-bar">
-                <button
-                  type="button"
-                  className="planner-back-btn"
-                  onClick={() => setShowFullPlanner(false)}
-                >
-                  <ArrowLeft size={15} />
-                  <span>Volver a la agendita diaria</span>
-                </button>
-              </div>
-              <AgendaSection
-                activities={activities}
-                persistedExecutions={executions}
-                events={events}
-                notes={boardNotes}
-                today={today}
-                currentUser={currentUser}
-                personFilter={personFilter}
-                onPersonFilterChange={setPersonFilter}
-                branchFilter={branchFilter}
-                onBranchFilterChange={setBranchFilter}
-                query={query}
-                onChangeStatus={handleChangeExecStatus}
-                onBatchResolveBacklog={handleBatchResolveBacklog}
-                onChangeExecutor={handleChangeExecutor}
-                onRescheduleExecution={handleRescheduleExecution}
-                onSaveObservation={handleSaveObservation}
-                onSelectExecution={ex => setSelectedExecId(ex.id)}
-                onSelectNote={n => setSelectedNote(n)}
-                onOpenNewActivity={prefill =>
-                  setActivityModal({ open: true, initial: prefill, isEdit: false })
-                }
-                onEditActivity={act =>
-                  setActivityModal({ open: true, initial: act, isEdit: true })
-                }
-                onDuplicateActivity={duplicateActivity}
-                onTogglePauseActivity={togglePauseActivity}
-                onDeleteActivity={deactivateActivity}
-                onRestoreActivity={reactivateActivity}
-                onOpenEvents={() => setEventsOpen(true)}
-                onQuickCreateTemplate={quickCreateFromTemplate}
-                onImportActivities={handleImportActivities}
-                isLoading={isInitialLoading}
-              />
-            </>
           )}
         </div>
       </main>

@@ -8362,3 +8362,71 @@
     gap: 10px;
   }
 }
+
+
+/* Selector compacto de día junto a la fecha en Agenda */
+.today-date-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.today-day-switcher {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 10px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+
+.today-day-btn,
+.today-day-pill {
+  height: 26px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background var(--transition-fast), color var(--transition-fast);
+}
+
+.today-day-btn {
+  width: 26px;
+}
+
+.today-day-pill {
+  padding: 0 9px;
+}
+
+.today-day-btn:hover,
+.today-day-pill:hover {
+  background: #f1f5f9;
+  color: var(--text);
+}
+
+.today-day-pill.is-active {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.today-day-picker {
+  position: relative;
+}
+
+.today-day-picker input[type='date'] {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+}

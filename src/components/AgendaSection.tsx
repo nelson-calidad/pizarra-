@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import {
-  ChevronLeft, ChevronRight, Plus, CalendarClock, SlidersHorizontal,
+  ChevronLeft, ChevronRight, Plus, CalendarClock, Calendar, SlidersHorizontal,
   Check, Ban, ChevronDown, ChevronUp, Edit3, Copy, PauseCircle, PlayCircle,
   Trash2, Sparkles, CheckCircle2, Upload, Search, X, MoreVertical, RotateCcw
 } from 'lucide-react'
@@ -96,6 +96,9 @@ export function AgendaSection({
     setCollapsedBuckets(prev => ({ ...prev, [name]: !prev[name] }))
   }
 
+  // Fecha seleccionada en la vista diaria (por defecto Hoy)
+  const [selectedDay, setSelectedDay] = useState(today)
+
   // Fecha de referencia para Semana y Mes
   const [weekRef, setWeekRef] = useState(today)
   const initParts = parseISO(today)
@@ -114,10 +117,10 @@ export function AgendaSection({
     [personFilter, branchFilter, query]
   )
 
-  // ---- Modelo HOY ----
+  // ---- Modelo HOY (o día seleccionado) ----
   const todayModel = useMemo(
-    () => buildTodayView(activities, persistedExecutions, events, today, filter),
-    [activities, persistedExecutions, events, today, filter]
+    () => buildTodayView(activities, persistedExecutions, events, selectedDay, filter),
+    [activities, persistedExecutions, events, selectedDay, filter]
   )
 
   const groupedTodayTasks = useMemo(
@@ -230,10 +233,10 @@ export function AgendaSection({
       events.filter(
         ev =>
           ev.state === 'ACTIVO' &&
-          ev.date === today &&
+          ev.date === selectedDay &&
           (branchFilter === 'TODAS' || ev.branch === 'AMBAS' || ev.branch === branchFilter)
       ),
-    [events, today, branchFilter]
+    [events, selectedDay, branchFilter]
   )
 
   // ---- Modelo SEMANA ----
@@ -298,6 +301,7 @@ export function AgendaSection({
             onClick={() => {
               setShowCatalog(false)
               setAgendaView('today')
+              setSelectedDay(today)
             }}
           >
             <span>Hoy</span>
@@ -443,8 +447,51 @@ export function AgendaSection({
            ========================================================= */
         <div className="today-container">
           <div className="today-header-line">
-            <div>
-              <h1 className="today-title">{longDate(today)}</h1>
+            <div className="today-date-row">
+              <div className="today-day-switcher" role="group" aria-label="Cambiar de día">
+                <button
+                  type="button"
+                  className="today-day-btn"
+                  onClick={() => setSelectedDay(d => addDays(d, -1))}
+                  title="Día anterior"
+                  aria-label="Día anterior"
+                >
+                  <ChevronLeft size={15} />
+                </button>
+                <button
+                  type="button"
+                  className={`today-day-pill ${selectedDay === today ? 'is-active' : ''}`}
+                  onClick={() => setSelectedDay(today)}
+                >
+                  Hoy
+                </button>
+                <button
+                  type="button"
+                  className={`today-day-pill ${selectedDay === addDays(today, 1) ? 'is-active' : ''}`}
+                  onClick={() => setSelectedDay(addDays(today, 1))}
+                >
+                  Mañana
+                </button>
+                <button
+                  type="button"
+                  className="today-day-btn"
+                  onClick={() => setSelectedDay(d => addDays(d, 1))}
+                  title="Día siguiente"
+                  aria-label="Día siguiente"
+                >
+                  <ChevronRight size={15} />
+                </button>
+                <label className="today-day-btn today-day-picker" title="Elegir fecha">
+                  <Calendar size={14} />
+                  <input
+                    type="date"
+                    value={selectedDay}
+                    onChange={e => e.target.value && setSelectedDay(e.target.value)}
+                    aria-label="Elegir fecha"
+                  />
+                </label>
+              </div>
+              <h1 className="today-title">{longDate(selectedDay)}</h1>
               <p className="today-sub">
                 {pendingFulfillmentsToday === 0
                   ? 'Todo al día.'
@@ -465,7 +512,7 @@ export function AgendaSection({
             <div className="today-events-strip">
               {todayEvents.map(ev => (
                 <div className="today-event-chip" key={ev.id} onClick={onOpenEvents}>
-                  <span>★ Hoy: {ev.title || eventTypeLabel(ev.type)}</span>
+                  <span>★ {selectedDay === today ? 'Hoy' : shortDate(selectedDay)}: {ev.title || eventTypeLabel(ev.type)}</span>
                   <span className={`branch-pill branch-${ev.branch.toLowerCase()}`}>
                     {BRANCH_LABEL[ev.branch]}
                   </span>
@@ -474,10 +521,18 @@ export function AgendaSection({
             </div>
           )}
 
-          {/* Actividades para hoy (diarias, semanales de hoy, o en ventana activa del 7 al 10) */}
+          {/* Actividades para el día seleccionado */}
           <div className="exec-group">
             <div className="exec-group-header">
-              <h2>Para hacer hoy</h2>
+              <h2>
+                {selectedDay === today
+                  ? 'Para hacer hoy'
+                  : selectedDay === addDays(today, 1)
+                  ? 'Para hacer mañana'
+                  : selectedDay === addDays(today, -1)
+                  ? 'Programado ayer'
+                  : `Para hacer el ${shortDate(selectedDay)}`}
+              </h2>
               <span className="group-count-pill tone-neutral">
                 {pendingFulfillmentsToday} {pendingFulfillmentsToday === 1 ? 'pendiente' : 'pendientes'}
               </span>
@@ -485,7 +540,11 @@ export function AgendaSection({
             {todayModel.todayTasks.length === 0 ? (
               <div className="today-done-banner">
                 <CheckCircle2 size={20} />
-                <span>No quedan cumplimientos pendientes programados para hoy.</span>
+                <span>
+                  {selectedDay === today
+                    ? 'No quedan cumplimientos pendientes programados para hoy.'
+                    : `No hay cumplimientos pendientes programados para el ${shortDate(selectedDay)}.`}
+                </span>
               </div>
             ) : todayCategoryBuckets ? (
               <div className="today-categorized-list">

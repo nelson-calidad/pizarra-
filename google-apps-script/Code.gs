@@ -356,7 +356,10 @@ function route_(p, isWrite) {
       return upsertPlan2027Item_(p.id || itemData.ID, itemData);
     }
     if (a === 'deletePlan2027Item') {
-      return del_('PLAN_CALIDAD_2027', p.id);
+      return deletePlan2027Item_(p.id);
+    }
+    if (a === 'repairPlan2027Ids') {
+      return repairPlan2027Ids_();
     }
 
     return { success: false, error: 'Acción no reconocida: ' + a };
@@ -518,7 +521,7 @@ function upsert_(name, id, data) {
   const headers = all[0].map(String);
   const targetId = String(id || data.ID || Utilities.getUuid());
   const now = new Date().toISOString();
-  const rowIdx = all.findIndex((row, i) => i > 0 && String(row[0]) === targetId);
+  const rowIdx = all.findIndex((row, i) => i > 0 && cellIdMatches_(row[0], targetId));
 
   if (rowIdx < 1) {
     const obj = Object.assign({ ID: targetId, CREADO_EN: now, ACTUALIZADO_EN: now }, data, { ID: targetId });
@@ -527,6 +530,10 @@ function upsert_(name, id, data) {
   }
 
   data.ACTUALIZADO_EN = data.ACTUALIZADO_EN || now;
+  // Si el ID en la celda era una Date, reescribirlo como texto plano para futuras ediciones
+  if (all[rowIdx][0] instanceof Date) {
+    sh.getRange(rowIdx + 1, 1).setValue(normalizePlanCell_('ID', targetId));
+  }
   headers.forEach((key, colIdx) => {
     if (Object.prototype.hasOwnProperty.call(data, key)) {
       const v = data[key];
@@ -691,12 +698,113 @@ function createChecklistItem_(data) {
 
 function normalizePlanCell_(key, val) {
   if (val === undefined || val === null) return '';
+  if (key === 'ID') {
+    const s = String(val).trim();
+    return s ? "'" + s : '';
+  }
   if (key === 'MESES') {
     const s = Array.isArray(val) ? val.join(',') : String(val).trim();
     return s ? "'" + s : '';
   }
   if (typeof val === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(val)) return "'" + val;
   return val;
+}
+
+function cellIdMatches_(cellVal, targetId) {
+  const t = String(targetId || '').trim();
+  if (!t) return false;
+  if (cellVal instanceof Date) {
+    return cellVal.toISOString() === t;
+  }
+  return String(cellVal || '').trim() === t;
+}
+
+function deletePlan2027Item_(id) {
+  const sh = getSheet_('PLAN_CALIDAD_2027');
+  const all = sh.getDataRange().getValues();
+  let deleted = 0;
+  for (let i = all.length - 1; i >= 1; i--) {
+    if (cellIdMatches_(all[i][0], id)) {
+      sh.deleteRow(i + 1);
+      deleted++;
+    }
+  }
+  return { success: true, data: { id, deleted }, message: deleted ? 'Eliminado' : 'Ya eliminado' };
+}
+
+/**
+ * Repara IDs que Google Sheets convirtió en fecha (ej. "8-8" -> Date) y elimina
+ * filas duplicadas viejas conservando siempre la versión más reciente.
+ */
+function repairPlan2027Ids_() {
+  const sh = getSheet_('PLAN_CALIDAD_2027');
+  ensureSheetHeaders_(sh, HEADERS.PLAN_CALIDAD_2027);
+  const all = sh.getDataRange().getValues();
+  if (all.length < 2) return { success: true, data: [], message: 'Sin registros' };
+
+  const headers = all[0].map(String);
+  const byKey = new Map();
+  const orderKeys = [];
+  let fixedDates = 0;
+  let removedDupes = 0;
+
+  for (let i = 1; i < all.length; i++) {
+    const row = all[i];
+    const rawId = row[0];
+    let key;
+    let cleanId;
+    if (rawId instanceof Date) {
+      key = rawId.toISOString();
+      cleanId = 'p-' + (rawId.getMonth() + 1) + '-' + rawId.getDate() + '-' + i;
+      fixedDates++;
+    } else {
+      const s = String(rawId || '').trim();
+      if (!s) continue;
+      key = s;
+      cleanId = /^\d{4}-\d{2}-\d{2}T/.test(s) ? 'p-' + s.slice(5, 10) + '-' + i : s;
+    }
+
+    const obj = {};
+    headers.forEach((h, idx) => { obj[h] = row[idx]; });
+
+    if (byKey.has(key)) {
+      // Conservar el ID limpio del registro previo y pisar con la versión más reciente
+      const prev = byKey.get(key);
+      obj.ID = prev.ID;
+      byKey.set(key, obj);
+      removedDupes++;
+    } else {
+      obj.ID = cleanId;
+      byKey.set(key, obj);
+      orderKeys.push(key);
+    }
+  }
+
+  const finalRows = orderKeys.map((k, idx) => {
+    const obj = byKey.get(k);
+    if (!obj.ORDEN) obj.ORDEN = idx + 1;
+    return headers.map(h => normalizePlanCell_(h, obj[h]));
+  });
+
+  if (all.length > 1) {
+    sh.getRange(2, 1, all.length - 1, headers.length).clearContent();
+    if (all.length - 1 > finalRows.length) {
+      sh.deleteRows(finalRows.length + 2, (all.length - 1) - finalRows.length);
+    }
+  }
+  if (finalRows.length) {
+    sh.getRange(2, 1, finalRows.length, headers.length).setValues(finalRows);
+  }
+  formatPlan2027Sheet_(sh);
+  return {
+    success: true,
+    data: readAll_('PLAN_CALIDAD_2027'),
+    message: 'Reparados ' + fixedDates + ' IDs y eliminados ' + removedDupes + ' duplicados'
+  };
+}
+
+function repararIdsPlan2027() {
+  return repairPlan2027Ids_();
 }
 
 function formatPlan2027Sheet_(sh) {
@@ -723,6 +831,7 @@ function formatPlan2027Sheet_(sh) {
     if (lastRow > 1) {
       const dataRange = sh.getRange(2, 1, lastRow - 1, cols);
       dataRange.setVerticalAlignment('middle');
+      sh.getRange(2, 1, lastRow - 1, 1).setNumberFormat('@'); // ID siempre texto plano
       sh.getRange(2, 7, lastRow - 1, 1).setNumberFormat('@'); // MESES siempre texto plano
       sh.getRange(2, 3, lastRow - 1, 1).setWrap(true);
       sh.getRange(2, 12, lastRow - 1, 1).setWrap(true);
@@ -797,7 +906,7 @@ function upsertPlan2027Item_(id, data) {
   const headers = all[0].map(String);
   const targetId = String(id || data.ID || Utilities.getUuid());
   const now = new Date().toISOString();
-  const rowIdx = all.findIndex((row, i) => i > 0 && String(row[0]) === targetId);
+  const rowIdx = all.findIndex((row, i) => i > 0 && cellIdMatches_(row[0], targetId));
 
   if (rowIdx < 1) {
     const obj = Object.assign({
@@ -824,6 +933,10 @@ function upsertPlan2027Item_(id, data) {
   }
 
   data.ACTUALIZADO_EN = data.ACTUALIZADO_EN || now;
+  // Si el ID en la celda era una Date, reescribirlo como texto plano para futuras ediciones
+  if (all[rowIdx][0] instanceof Date) {
+    sh.getRange(rowIdx + 1, 1).setValue(normalizePlanCell_('ID', targetId));
+  }
   headers.forEach((key, colIdx) => {
     if (Object.prototype.hasOwnProperty.call(data, key)) {
       sh.getRange(rowIdx + 1, colIdx + 1).setValue(normalizePlanCell_(key, data[key]));

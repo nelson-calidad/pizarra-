@@ -922,7 +922,11 @@ export default function App() {
   }
 
   return (
-    <div className={`app ${section === 'board' ? 'app-board' : ''}`}>
+    <div
+      className={`app ${section === 'board' ? 'app-board' : ''} ${
+        section === 'board' || section === 'quality-plan' ? 'app-compact-sidebar' : ''
+      }`}
+    >
       {/* BARRA LATERAL MINIMALISTA: ÚNICAMENTE 2 SECCIONES (AGENDA Y PIZARRA) */}
       <aside className="sidebar">
         <div className="brand">
@@ -1100,6 +1104,25 @@ export default function App() {
         )}
 
         <footer className="sidebar-footer">
+          <div className="sidebar-user-pill" title={`Sesión activa: ${ROLE_LABEL[currentUser]}`}>
+            <div className="sidebar-user-info">
+              <span className="user-disc-badge">{currentUser === 'RAC' ? 'R' : 'A'}</span>
+              <span className="user-name-label">{ROLE_LABEL[currentUser]}</span>
+            </div>
+            <button
+              type="button"
+              className="btn-header-logout"
+              onClick={async () => {
+                await logout()
+                setIsAuthenticated(false)
+              }}
+              title="Cerrar sesión"
+            >
+              <LogOut size={13} />
+              <span>Salir</span>
+            </button>
+          </div>
+
           <div className="footer-status" title={sync.lastError || ''}>
             {sync.status === 'idle' && (
               <>
@@ -1155,75 +1178,57 @@ export default function App() {
 
       {/* CONTENIDO PRINCIPAL */}
       <main className="main-content">
-        <header className="app-header">
-          <div className="header-left-controls">
-            {/* Usuario autenticado discreto y botón de cerrar sesión */}
-            <div className="header-user-pill" title={`Sesión activa: ${ROLE_LABEL[currentUser]}`}>
-              <span className="user-disc-badge">{currentUser === 'RAC' ? 'R' : 'A'}</span>
-              <span className="user-name-label">{ROLE_LABEL[currentUser]}</span>
+        {section !== 'quality-plan' && (
+          <header className="app-header">
+            <div className="header-search-wrap">
+              <Search size={16} strokeWidth={1.9} className="search-icon" />
+              <input
+                className="header-search-input"
+                value={query}
+                onChange={e => setQuery(e.target.value)}
+                placeholder={
+                  section === 'board'
+                    ? 'Buscar en notas de la pizarra…'
+                    : 'Buscar actividad, observación o categoría…'
+                }
+              />
+              {query ? (
+                <button
+                  type="button"
+                  className="search-clear-btn"
+                  onClick={() => setQuery('')}
+                  title="Limpiar búsqueda"
+                >
+                  <X size={14} />
+                </button>
+              ) : (
+                <kbd className="search-keycap" onClick={() => setPaletteOpen(true)}>
+                  Ctrl K
+                </kbd>
+              )}
+            </div>
+
+            <div className="header-actions-group">
               <button
                 type="button"
-                className="btn-header-logout"
-                onClick={async () => {
-                  await logout()
-                  setIsAuthenticated(false)
-                }}
-                title="Cerrar sesión"
+                className="btn-header-secondary"
+                onClick={() => setNoteComposer(true)}
+                title="Anotar algo rápido en la Pizarra"
               >
-                <LogOut size={13} />
-                <span>Salir</span>
+                <StickyNote size={15} strokeWidth={2} />
+                <span>Nueva nota</span>
+              </button>
+              <button
+                type="button"
+                className="btn-new-note"
+                onClick={() => setActivityModal({ open: true })}
+              >
+                <Plus size={16} strokeWidth={2.4} />
+                <span>+ Nueva actividad</span>
               </button>
             </div>
-          </div>
-
-          {section !== 'quality-plan' && <div className="header-search-wrap">
-            <Search size={16} strokeWidth={1.9} className="search-icon" />
-            <input
-              className="header-search-input"
-              value={query}
-              onChange={e => setQuery(e.target.value)}
-              placeholder={
-                section === 'board'
-                  ? 'Buscar en notas de la pizarra…'
-                  : 'Buscar actividad, observación o categoría…'
-              }
-            />
-            {query ? (
-              <button
-                type="button"
-                className="search-clear-btn"
-                onClick={() => setQuery('')}
-                title="Limpiar búsqueda"
-              >
-                <X size={14} />
-              </button>
-            ) : (
-              <kbd className="search-keycap" onClick={() => setPaletteOpen(true)}>
-                Ctrl K
-              </kbd>
-            )}
-          </div>}
-
-          {section !== 'quality-plan' && <div className="header-actions-group">
-            <button
-              type="button"
-              className="btn-header-secondary"
-              onClick={() => setNoteComposer(true)}
-              title="Anotar algo rápido en la Pizarra"
-            >
-              <StickyNote size={15} strokeWidth={2} />
-              <span>Nueva nota</span>
-            </button>
-            <button
-              type="button"
-              className="btn-new-note"
-              onClick={() => setActivityModal({ open: true })}
-            >
-              <Plus size={16} strokeWidth={2.4} />
-              <span>+ Nueva actividad</span>
-            </button>
-          </div>}
-        </header>
+          </header>
+        )}
 
         <div className="view-container">
           {section === 'quality-plan' && (

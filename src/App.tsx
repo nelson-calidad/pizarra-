@@ -964,11 +964,7 @@ export default function App() {
   }
 
   return (
-    <div
-      className={`app ${section === 'board' ? 'app-board' : ''} ${
-        section === 'board' || section === 'quality-plan' ? 'app-compact-sidebar' : ''
-      }`}
-    >
+    <div className={`app app-compact-sidebar ${section === 'board' ? 'app-board' : ''}`}>
       {/* BARRA LATERAL MINIMALISTA: ÚNICAMENTE 2 SECCIONES (AGENDA Y PIZARRA) */}
       <aside className="sidebar">
         <div className="brand">

@@ -1,7 +1,6 @@
-import { Users, CheckCircle2, Check, Eye, Send, ClipboardCheck, CheckSquare } from 'lucide-react'
+import { Users, CheckCircle2, Check, Eye, Send, ClipboardCheck, CheckSquare, MessageSquare } from 'lucide-react'
 import type { Activity, Execution, ExecStatus, Role } from '../types'
-import { ExecutionRow } from './ExecutionRow'
-import { describeRule, getActionType, ACTION_TYPE_LABEL } from '../lib/labels'
+import { BRANCH_LABEL, describeRule, getActionType, ACTION_TYPE_LABEL } from '../lib/labels'
 import type { GroupedExecutionCard as GroupType } from '../lib/planner'
 
 type Props = {
@@ -22,105 +21,123 @@ type Props = {
 export function GroupedExecutionCard({
   group,
   today,
-  currentUser,
-  compact = false,
   onChangeStatus,
-  onChangeExecutor,
-  onReschedule,
-  onSaveObservation,
-  onSelect,
-  onEditActivity,
-  onDuplicateActivity,
-  onTogglePauseActivity
+  onSelect
 }: Props) {
   if (!group.items || group.items.length === 0) return null
 
   const act = group.activity
   const mode = act?.completionMode || group.items[0]?.completionMode || 'CUALQUIERA'
-  const allCompleted = group.items.length > 0 && group.items.every(ex => ex.status === 'REALIZADA')
+  const allCompleted =
+    group.items.length > 0 && group.items.every(ex => ex.status === 'REALIZADA')
   const actionType = getActionType(group.activityName, act?.category)
 
-  // Descripción legible de frecuencia o regla sin categorías concatenadas
   const recurrenceSubtitle = act
     ? describeRule(act)
     : group.items[0]?.dueDate
-    ? `Fecha: ${group.items[0].dueDate}`
+    ? group.items[0].dueDate
     : ''
 
-  const handleHeaderClick = () => {
-    if (group.items[0]) {
-      onSelect(group.items[0])
-    }
+  const hasOverdue = group.items.some(
+    ex => ex.status !== 'REALIZADA' && ex.status !== 'NO_REALIZADA' && ex.dueDate < today
+  )
+  const hasNote = group.items.some(ex => !!(ex.note && ex.note.trim()))
+
+  const handleCardClick = () => {
+    const firstPending =
+      group.items.find(ex => ex.status !== 'REALIZADA' && ex.status !== 'NO_REALIZADA') ||
+      group.items[0]
+    if (firstPending) onSelect(firstPending)
   }
 
   return (
-    <div className={`grouped-activity-card ${allCompleted ? 'is-card-completed' : ''}`}>
-      <div className="grouped-card-header" onClick={handleHeaderClick}>
-        <div className="grouped-card-header-left">
-          <h3 className="grouped-card-title">
-            <span
-              className={`action-type-disc action-${actionType}`}
-              title={`Acción: ${ACTION_TYPE_LABEL[actionType]}`}
-              aria-label={ACTION_TYPE_LABEL[actionType]}
-            >
-              {actionType === 'revisar' && <Eye size={12} strokeWidth={2.2} />}
-              {actionType === 'enviar' && <Send size={11} strokeWidth={2.2} />}
-              {actionType === 'controlar' && <ClipboardCheck size={12} strokeWidth={2.2} />}
-              {actionType === 'reunirse' && <Users size={12} strokeWidth={2.2} />}
-              {actionType === 'otra' && <CheckSquare size={12} strokeWidth={2.2} />}
+    <article
+      className={`agenda-note-card action-tint-${actionType} ${
+        allCompleted ? 'is-done' : ''
+      } ${hasOverdue ? 'is-overdue' : ''}`}
+      onClick={handleCardClick}
+      role="button"
+      tabIndex={0}
+      onKeyDown={e => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault()
+          handleCardClick()
+        }
+      }}
+    >
+      <div className="agenda-note-top">
+        <span
+          className={`agenda-note-icon action-${actionType}`}
+          title={ACTION_TYPE_LABEL[actionType]}
+        >
+          {actionType === 'revisar' && <Eye size={13} strokeWidth={2.1} />}
+          {actionType === 'enviar' && <Send size={12} strokeWidth={2.1} />}
+          {actionType === 'controlar' && <ClipboardCheck size={13} strokeWidth={2.1} />}
+          {actionType === 'reunirse' && <Users size={13} strokeWidth={2.1} />}
+          {actionType === 'otra' && <CheckSquare size={13} strokeWidth={2.1} />}
+        </span>
+
+        <div className="agenda-note-meta-right">
+          {mode === 'CONJUNTA' && (
+            <span className="agenda-note-tag" title="Trabajo conjunto (RAC + Analista)">
+              <Users size={11} /> Conjunta
             </span>
-            <span>{group.activityName}</span>
-          </h3>
-          <div className="grouped-card-subline">
-            {recurrenceSubtitle && (
-              <span className="grouped-card-freq">{recurrenceSubtitle}</span>
-            )}
-
-            {mode === 'CONJUNTA' && (
-              <span className="grouped-mode-pill mode-conjunta" title="Modalidad: Trabajo conjunto (RAC + Analista)">
-                <Users size={11} /> RAC + Analista
-              </span>
-            )}
-
-            {mode === 'AMBOS_INDIVIDUAL' && (
-              <span className="grouped-mode-pill mode-ambos" title="Modalidad: Revisión individual por separado">
-                <CheckCircle2 size={11} /> Ambos individual
-              </span>
-            )}
-          </div>
+          )}
+          {mode === 'AMBOS_INDIVIDUAL' && (
+            <span className="agenda-note-tag" title="Revisión individual por separado">
+              <CheckCircle2 size={11} /> Ambos
+            </span>
+          )}
+          {hasNote && (
+            <span className="agenda-note-comment-dot" title="Tiene observación">
+              <MessageSquare size={12} />
+            </span>
+          )}
         </div>
-
-        {allCompleted && (
-          <div className="grouped-card-header-right">
-            <span className="grouped-all-done-pill">
-              <Check size={12} strokeWidth={2.8} />
-              <span>Completada</span>
-            </span>
-          </div>
-        )}
       </div>
 
-      <div className="grouped-subrows-list">
-        {group.items.map(ex => (
-          <ExecutionRow
-            key={ex.id}
-            execution={ex}
-            activity={act}
-            today={today}
-            currentUser={currentUser}
-            compact={compact}
-            hideTitle={true}
-            onChangeStatus={onChangeStatus}
-            onChangeExecutor={onChangeExecutor}
-            onReschedule={onReschedule}
-            onSaveObservation={onSaveObservation}
-            onSelect={onSelect}
-            onEditActivity={onEditActivity}
-            onDuplicateActivity={onDuplicateActivity}
-            onTogglePauseActivity={onTogglePauseActivity}
-          />
-        ))}
+      <h3 className="agenda-note-title">{group.activityName}</h3>
+
+      {recurrenceSubtitle && (
+        <p className="agenda-note-sub">{recurrenceSubtitle}</p>
+      )}
+
+      <div className="agenda-note-pills" onClick={e => e.stopPropagation()}>
+        {group.items.map(ex => {
+          const done = ex.status === 'REALIZADA'
+          const skipped = ex.status === 'NO_REALIZADA'
+          const branchKey = (ex.branch || 'GENERAL').toLowerCase()
+          const label =
+            group.items.length === 1 && (ex.branch === 'AMBAS' || ex.branch === 'GENERAL')
+              ? done
+                ? 'Hecha'
+                : 'Marcar hecha'
+              : BRANCH_LABEL[ex.branch] || ex.branch
+
+          return (
+            <button
+              key={ex.id}
+              type="button"
+              className={`agenda-check-pill branch-${branchKey} ${
+                done ? 'is-checked' : skipped ? 'is-skipped' : ''
+              }`}
+              onClick={() =>
+                onChangeStatus(ex, done ? 'PENDIENTE' : 'REALIZADA')
+              }
+              title={
+                done
+                  ? `${label}: realizada (clic para reabrir)`
+                  : `Marcar ${label} como realizada`
+              }
+            >
+              <span className="agenda-check-circle">
+                {done && <Check size={11} strokeWidth={3} />}
+              </span>
+              <span>{label}</span>
+            </button>
+          )
+        })}
       </div>
-    </div>
+    </article>
   )
 }

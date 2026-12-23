@@ -1,7 +1,7 @@
 // ============================================================
 // Mi Tablero & Planificador Operativo de Calidad — Google Apps Script
 // Hojas existentes: NOTAS | CHECKLIST | PERSONAS | ACTIVIDAD | ETIQUETAS | CONFIG
-// Hojas nuevas:     ACTIVIDADES | EJECUCIONES | EVENTOS
+// Hojas nuevas:     ACTIVIDADES | EJECUCIONES | EVENTOS | PLAN_CALIDAD_2027
 // ============================================================
 
 const HEADERS = {
@@ -35,6 +35,11 @@ const HEADERS = {
   EVENTOS: [
     'ID','TIPO','TITULO','FECHA','SUCURSAL','ESTADO',
     'NOTAS','CREADO_POR','CREADO_EN','ACTUALIZADO_EN'
+  ],
+  PLAN_CALIDAD_2027: [
+    'ID','EJE','NOMBRE','ALCANCE','TIPO','FRECUENCIA',
+    'MESES','TIPO_PROYECTO','PRIORIDAD','ESTADO',
+    'RESPONSABLE','NOTAS','ORDEN','ACTUALIZADO_POR','CREADO_EN','ACTUALIZADO_EN'
   ]
 };
 
@@ -323,6 +328,21 @@ function route_(p, isWrite) {
     if (a === 'upsertEvent')      return upsert_('EVENTOS', p.id || (p.data && p.data.ID), p.data || {});
     if (a === 'deleteEvent')      return del_('EVENTOS', p.id);
 
+    // PLAN DE CALIDAD 2027 (Hoja PLAN_CALIDAD_2027)
+    if (a === 'getPlan2027') {
+      return { success: true, data: readAll_('PLAN_CALIDAD_2027') };
+    }
+    if (a === 'seedPlan2027') {
+      return seedPlan2027_(p.data || [], authenticatedUser);
+    }
+    if (a === 'upsertPlan2027Item') {
+      const itemData = Object.assign({}, p.data || {}, { ACTUALIZADO_POR: authenticatedUser });
+      return upsertPlan2027Item_(p.id || itemData.ID, itemData);
+    }
+    if (a === 'deletePlan2027Item') {
+      return del_('PLAN_CALIDAD_2027', p.id);
+    }
+
     return { success: false, error: 'Acción no reconocida: ' + a };
   } catch (err) {
     return { success: false, error: err.message };
@@ -350,6 +370,8 @@ function setupSpreadsheet() {
     }
   });
   initPeople_();
+  const planSh = s.getSheetByName('PLAN_CALIDAD_2027');
+  if (planSh) formatPlan2027Sheet_(planSh);
   return created.length ? created : ['Sin cambios'];
 }
 
@@ -647,4 +669,149 @@ function createChecklistItem_(data) {
   }, data, { ID: id });
   appendRow_('CHECKLIST', obj);
   return { success: true, data: obj };
+}
+
+// ---- Plan de Calidad 2027 (PLAN_CALIDAD_2027) ----
+
+function normalizePlanCell_(key, val) {
+  if (val === undefined || val === null) return '';
+  if (key === 'MESES') {
+    const s = Array.isArray(val) ? val.join(',') : String(val).trim();
+    return s ? "'" + s : '';
+  }
+  if (typeof val === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(val)) return "'" + val;
+  return val;
+}
+
+function formatPlan2027Sheet_(sh) {
+  try {
+    const headers = HEADERS.PLAN_CALIDAD_2027;
+    const cols = headers.length;
+    sh.setFrozenRows(1);
+
+    const headerRange = sh.getRange(1, 1, 1, cols);
+    headerRange
+      .setBackground('#19344b')
+      .setFontColor('#ffffff')
+      .setFontWeight('bold')
+      .setHorizontalAlignment('center')
+      .setVerticalAlignment('middle');
+    sh.setRowHeight(1, 30);
+
+    const widths = [95, 220, 260, 130, 95, 130, 135, 145, 105, 110, 120, 320, 70, 120, 155, 155];
+    widths.forEach((w, idx) => {
+      if (idx < cols) sh.setColumnWidth(idx + 1, w);
+    });
+
+    const lastRow = sh.getLastRow();
+    if (lastRow > 1) {
+      const dataRange = sh.getRange(2, 1, lastRow - 1, cols);
+      dataRange.setVerticalAlignment('middle');
+      sh.getRange(2, 7, lastRow - 1, 1).setNumberFormat('@'); // MESES siempre texto plano
+      sh.getRange(2, 3, lastRow - 1, 1).setWrap(true);
+      sh.getRange(2, 12, lastRow - 1, 1).setWrap(true);
+
+      const bandings = sh.getBandings();
+      if (!bandings || bandings.length === 0) {
+        sh.getRange(1, 1, lastRow, cols)
+          .applyRowBanding(SpreadsheetApp.BandingTheme.LIGHT_GREY, true, false)
+          .setHeaderRowColor('#19344b')
+          .setFirstRowColor('#ffffff')
+          .setSecondRowColor('#f6f8fa');
+      }
+    }
+
+    if (!sh.getFilter()) {
+      sh.getRange(1, 1, Math.max(lastRow, 1), cols).createFilter();
+    }
+  } catch (err) {
+    Logger.log('Error formateando PLAN_CALIDAD_2027: ' + err.message);
+  }
+}
+
+function seedPlan2027_(items, actor) {
+  const sh = getSheet_('PLAN_CALIDAD_2027');
+  ensureSheetHeaders_(sh, HEADERS.PLAN_CALIDAD_2027);
+  if (sh.getLastRow() > 1) {
+    return { success: true, data: readAll_('PLAN_CALIDAD_2027'), message: 'Ya inicializada' };
+  }
+  if (!Array.isArray(items) || !items.length) {
+    formatPlan2027Sheet_(sh);
+    return { success: true, data: [], message: 'Sin registros para sembrar' };
+  }
+
+  const headers = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0].map(String);
+  const now = new Date().toISOString();
+  const rows = items.map((item, idx) => {
+    const obj = Object.assign({
+      ID: item.ID || Utilities.getUuid(),
+      EJE: '',
+      NOMBRE: '',
+      ALCANCE: 'Jujuy y Salta',
+      TIPO: 'plan',
+      FRECUENCIA: 'Mensual',
+      MESES: '',
+      TIPO_PROYECTO: '',
+      PRIORIDAD: 'Sin definir',
+      ESTADO: 'Pendiente',
+      RESPONSABLE: 'Sin asignar',
+      NOTAS: '',
+      ORDEN: idx + 1,
+      ACTUALIZADO_POR: actor || 'RAC',
+      CREADO_EN: now,
+      ACTUALIZADO_EN: now
+    }, item, {
+      ORDEN: item.ORDEN !== undefined && item.ORDEN !== '' ? item.ORDEN : idx + 1,
+      ACTUALIZADO_POR: actor || 'RAC',
+      CREADO_EN: item.CREADO_EN || now,
+      ACTUALIZADO_EN: now
+    });
+    return headers.map(k => normalizePlanCell_(k, obj[k]));
+  });
+
+  sh.getRange(2, 1, rows.length, headers.length).setValues(rows);
+  formatPlan2027Sheet_(sh);
+  return { success: true, data: readAll_('PLAN_CALIDAD_2027'), message: 'Plan 2027 cargado (' + rows.length + ' registros)' };
+}
+
+function upsertPlan2027Item_(id, data) {
+  const sh = getSheet_('PLAN_CALIDAD_2027');
+  ensureSheetHeaders_(sh, HEADERS.PLAN_CALIDAD_2027);
+  const all = sh.getDataRange().getValues();
+  const headers = all[0].map(String);
+  const targetId = String(id || data.ID || Utilities.getUuid());
+  const now = new Date().toISOString();
+  const rowIdx = all.findIndex((row, i) => i > 0 && String(row[0]) === targetId);
+
+  if (rowIdx < 1) {
+    const obj = Object.assign({
+      ID: targetId,
+      EJE: '',
+      NOMBRE: '',
+      ALCANCE: 'Jujuy y Salta',
+      TIPO: 'plan',
+      FRECUENCIA: 'Mensual',
+      MESES: '',
+      TIPO_PROYECTO: '',
+      PRIORIDAD: 'Sin definir',
+      ESTADO: 'Pendiente',
+      RESPONSABLE: 'Sin asignar',
+      NOTAS: '',
+      ORDEN: Math.max(all.length, 1),
+      ACTUALIZADO_POR: '',
+      CREADO_EN: now,
+      ACTUALIZADO_EN: now
+    }, data, { ID: targetId });
+    sh.appendRow(headers.map(k => normalizePlanCell_(k, obj[k])));
+    if (sh.getLastRow() === 2) formatPlan2027Sheet_(sh);
+    return { success: true, data: obj, message: 'Creado' };
+  }
+
+  data.ACTUALIZADO_EN = data.ACTUALIZADO_EN || now;
+  headers.forEach((key, colIdx) => {
+    if (Object.prototype.hasOwnProperty.call(data, key)) {
+      sh.getRange(rowIdx + 1, colIdx + 1).setValue(normalizePlanCell_(key, data[key]));
+    }
+  });
+  return { success: true, data: Object.assign({ ID: targetId }, data), message: 'Actualizado' };
 }

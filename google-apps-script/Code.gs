@@ -722,14 +722,13 @@ function cellIdMatches_(cellVal, targetId) {
 function deletePlan2027Item_(id) {
   const sh = getSheet_('PLAN_CALIDAD_2027');
   const all = sh.getDataRange().getValues();
-  let deleted = 0;
-  for (let i = all.length - 1; i >= 1; i--) {
+  for (let i = 1; i < all.length; i++) {
     if (cellIdMatches_(all[i][0], id)) {
       sh.deleteRow(i + 1);
-      deleted++;
+      return { success: true, data: { id, deleted: 1 }, message: 'Eliminado' };
     }
   }
-  return { success: true, data: { id, deleted }, message: deleted ? 'Eliminado' : 'Ya eliminado' };
+  return { success: true, data: { id, deleted: 0 }, message: 'Ya eliminado' };
 }
 
 /**

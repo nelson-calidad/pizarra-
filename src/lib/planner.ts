@@ -241,7 +241,11 @@ export function matchesFilter(
   activity: Activity | undefined,
   today: ISODate
 ) {
-  if (f.person && f.person !== 'TODOS' && e.executor !== f.person) return false
+  if (f.person && f.person !== 'TODOS') {
+    const mode = activity?.completionMode || e.completionMode
+    const isSharedMode = mode === 'CONJUNTA' || mode === 'AMBOS_INDIVIDUAL'
+    if (!isSharedMode && e.executor !== f.person) return false
+  }
   if (f.branch && f.branch !== 'TODAS' && e.branch !== f.branch && e.branch !== 'AMBAS') return false
   if (f.frequency && f.frequency !== 'TODAS' && activity?.frequency !== f.frequency) return false
   if (f.visual && f.visual !== 'previstas') {

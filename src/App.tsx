@@ -709,6 +709,36 @@ export default function App() {
     notes.forEach(n => enqueue('createNote', n.id, toSheet(n)))
   }
 
+  const quickUpdateActivityOwner = (act: Activity, target: 'RAC' | 'ANALISTA' | 'AMBOS') => {
+    const now = new Date().toISOString()
+    const next: Activity =
+      target === 'AMBOS'
+        ? { ...act, completionMode: 'CONJUNTA', updatedAt: now }
+        : {
+            ...act,
+            responsible: target,
+            completionMode: act.completionMode === 'CONJUNTA' ? 'CUALQUIERA' : act.completionMode,
+            updatedAt: now
+          }
+    setActivities(list => list.map(a => (a.id === act.id ? next : a)))
+    enqueue('upsertActivity', next.id, activityToSheet(next))
+
+    const affectedPending = executions.filter(
+      e => e.activityId === act.id && (e.status === 'PENDIENTE' || e.status === 'EN_CURSO')
+    )
+    if (affectedPending.length > 0) {
+      const updatedExecs = affectedPending.map(e => ({
+        ...e,
+        executor: target === 'AMBOS' ? e.executor : target,
+        completionMode: next.completionMode,
+        updatedAt: now
+      }))
+      const byId = new Map(updatedExecs.map(e => [e.id, e]))
+      setExecutions(curr => curr.map(e => byId.get(e.id) || e))
+      updatedExecs.forEach(e => enqueue('upsertExecution', e.id, executionToSheet(e)))
+    }
+  }
+
   const duplicateActivity = (act: Activity) => {
     setActivityModal({
       open: true,
@@ -1360,6 +1390,7 @@ export default function App() {
               onTogglePauseActivity={togglePauseActivity}
               onDeleteActivity={deactivateActivity}
               onRestoreActivity={reactivateActivity}
+              onQuickChangeOwner={quickUpdateActivityOwner}
               onOpenEvents={() => setEventsOpen(true)}
               onQuickCreateTemplate={quickCreateFromTemplate}
               onImportActivities={handleImportActivities}

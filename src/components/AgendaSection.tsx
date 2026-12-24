@@ -50,6 +50,7 @@ type Props = {
   onTogglePauseActivity: (act: Activity) => void
   onDeleteActivity: (act: Activity) => void
   onRestoreActivity?: (act: Activity) => void
+  onQuickChangeOwner?: (act: Activity, target: 'RAC' | 'ANALISTA' | 'AMBOS') => void
   onOpenEvents: () => void
   onQuickCreateTemplate: (tpl: ActivityTemplate) => void
   onImportActivities: (acts: Activity[]) => void
@@ -80,6 +81,7 @@ export function AgendaSection({
   onTogglePauseActivity,
   onDeleteActivity,
   onRestoreActivity,
+  onQuickChangeOwner,
   onOpenEvents,
   onQuickCreateTemplate,
   onImportActivities,
@@ -271,12 +273,15 @@ export function AgendaSection({
     const toSun = addDays(selectedDay, Math.max(daysToSun, 1))
     const weekRest =
       fromNext <= toSun
-        ? buildExecutions(activities, persistedExecutions, events, fromNext, toSun).filter(
-            e =>
+        ? buildExecutions(activities, persistedExecutions, events, fromNext, toSun).filter(e => {
+            const act = actMap.get(e.activityId)
+            if (act?.frequency === 'DIARIA') return false
+            return (
               e.status !== 'REALIZADA' &&
               e.status !== 'NO_REALIZADA' &&
-              matchesFilter(e, filter, actMap.get(e.activityId), selectedDay)
-          )
+              matchesFilter(e, filter, act, selectedDay)
+            )
+          })
         : []
     const todayIds = new Set(todayModel.todayTasks.map(e => e.id))
     const mergedMap = new Map<string, Execution>()
@@ -778,6 +783,7 @@ export function AgendaSection({
                               onEditActivity={onEditActivity}
                               onDuplicateActivity={onDuplicateActivity}
                               onTogglePauseActivity={onTogglePauseActivity}
+                              onQuickChangeOwner={onQuickChangeOwner}
                             />
                           ))}
                         </div>
@@ -831,6 +837,7 @@ export function AgendaSection({
                     onEditActivity={onEditActivity}
                     onDuplicateActivity={onDuplicateActivity}
                     onTogglePauseActivity={onTogglePauseActivity}
+                    onQuickChangeOwner={onQuickChangeOwner}
                   />
                 ))}
               </div>
@@ -893,6 +900,7 @@ export function AgendaSection({
                     onEditActivity={onEditActivity}
                     onDuplicateActivity={onDuplicateActivity}
                     onTogglePauseActivity={onTogglePauseActivity}
+                    onQuickChangeOwner={onQuickChangeOwner}
                   />
                 ))}
               </div>

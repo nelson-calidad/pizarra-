@@ -16,6 +16,7 @@ type Props = {
   onEditActivity?: (act: Activity) => void
   onDuplicateActivity?: (act: Activity) => void
   onTogglePauseActivity?: (act: Activity) => void
+  onQuickChangeOwner?: (act: Activity, target: 'RAC' | 'ANALISTA' | 'AMBOS') => void
   draggableCard?: boolean
   isDragging?: boolean
   isDropTarget?: boolean
@@ -28,8 +29,10 @@ type Props = {
 export function GroupedExecutionCard({
   group,
   today,
+  currentUser,
   onChangeStatus,
   onSelect,
+  onQuickChangeOwner,
   draggableCard = false,
   isDragging = false,
   isDropTarget = false,
@@ -101,15 +104,56 @@ export function GroupedExecutionCard({
         </span>
 
         <div className="agenda-note-meta-right">
-          {mode === 'CONJUNTA' && (
-            <span className="agenda-note-tag" title="Trabajo conjunto (RAC + Analista)">
-              <Users size={11} /> Conjunta
-            </span>
-          )}
-          {mode === 'AMBOS_INDIVIDUAL' && (
-            <span className="agenda-note-tag" title="Revisión individual por separado">
-              <CheckCircle2 size={11} /> Ambos
-            </span>
+          {currentUser === 'RAC' && act && onQuickChangeOwner ? (
+            (() => {
+              const currentOwner: 'RAC' | 'ANALISTA' | 'AMBOS' =
+                mode === 'CONJUNTA' || mode === 'AMBOS_INDIVIDUAL'
+                  ? 'AMBOS'
+                  : act.responsible === 'RAC'
+                  ? 'RAC'
+                  : 'ANALISTA'
+              const nextOwner: 'RAC' | 'ANALISTA' | 'AMBOS' =
+                currentOwner === 'ANALISTA'
+                  ? 'RAC'
+                  : currentOwner === 'RAC'
+                  ? 'AMBOS'
+                  : 'ANALISTA'
+              const label =
+                currentOwner === 'AMBOS'
+                  ? 'Ambos'
+                  : currentOwner === 'RAC'
+                  ? 'RAC'
+                  : 'Analista'
+              return (
+                <button
+                  type="button"
+                  className={`agenda-owner-chip owner-${currentOwner.toLowerCase()}`}
+                  onClick={e => {
+                    e.stopPropagation()
+                    onQuickChangeOwner(act, nextOwner)
+                  }}
+                  title={`Asignada a: ${label} · Clic para cambiar a ${
+                    nextOwner === 'AMBOS' ? 'Ambos' : nextOwner === 'RAC' ? 'RAC' : 'Analista'
+                  }`}
+                >
+                  {currentOwner === 'AMBOS' && <Users size={11} />}
+                  <span>{label}</span>
+                </button>
+              )
+            })()
+          ) : (
+            <>
+              {mode === 'CONJUNTA' && (
+                <span className="agenda-note-tag" title="Trabajo conjunto (RAC + Analista)">
+                  <Users size={11} /> Conjunta
+                </span>
+              )}
+              {mode === 'AMBOS_INDIVIDUAL' && (
+                <span className="agenda-note-tag" title="Revisión individual por separado">
+                  <CheckCircle2 size={11} /> Ambos
+                </span>
+              )}
+            </>
           )}
           {hasNote && (
             <span className="agenda-note-comment-dot" title="Tiene observación">

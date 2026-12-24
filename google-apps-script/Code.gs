@@ -39,7 +39,7 @@ const HEADERS = {
   PLAN_CALIDAD_2027: [
     'ID','EJE','NOMBRE','ALCANCE','TIPO','FRECUENCIA',
     'MESES','TIPO_PROYECTO','PRIORIDAD','ESTADO',
-    'RESPONSABLE','NOTAS','ORDEN','ACTUALIZADO_POR','CREADO_EN','ACTUALIZADO_EN'
+    'RESPONSABLE','NOTAS','ORDEN','ACTUALIZADO_POR','CREADO_EN','ACTUALIZADO_EN','DIAS'
   ]
 };
 
@@ -702,8 +702,10 @@ function normalizePlanCell_(key, val) {
     const s = String(val).trim();
     return s ? "'" + s : '';
   }
-  if (key === 'MESES') {
-    const s = Array.isArray(val) ? val.join(',') : String(val).trim();
+  if (key === 'MESES' || key === 'DIAS') {
+    const s = key === 'MESES'
+      ? (Array.isArray(val) ? val.join(',') : String(val).trim())
+      : (typeof val === 'object' ? JSON.stringify(val) : String(val).trim());
     return s ? "'" + s : '';
   }
   if (typeof val === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(val)) return "'" + val;
@@ -821,7 +823,7 @@ function formatPlan2027Sheet_(sh) {
       .setVerticalAlignment('middle');
     sh.setRowHeight(1, 30);
 
-    const widths = [95, 220, 260, 130, 95, 130, 135, 145, 105, 110, 120, 320, 70, 120, 155, 155];
+    const widths = [95, 220, 260, 130, 95, 130, 135, 145, 105, 110, 120, 320, 70, 120, 155, 155, 180];
     widths.forEach((w, idx) => {
       if (idx < cols) sh.setColumnWidth(idx + 1, w);
     });
@@ -832,6 +834,7 @@ function formatPlan2027Sheet_(sh) {
       dataRange.setVerticalAlignment('middle');
       sh.getRange(2, 1, lastRow - 1, 1).setNumberFormat('@'); // ID siempre texto plano
       sh.getRange(2, 7, lastRow - 1, 1).setNumberFormat('@'); // MESES siempre texto plano
+      if (cols >= 17) sh.getRange(2, 17, lastRow - 1, 1).setNumberFormat('@'); // DIAS siempre texto plano
       sh.getRange(2, 3, lastRow - 1, 1).setWrap(true);
       sh.getRange(2, 12, lastRow - 1, 1).setWrap(true);
 

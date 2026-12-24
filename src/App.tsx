@@ -554,17 +554,27 @@ export default function App() {
 
   const reorganizeNotes = () => {
     if (shownNotes.length === 0) return
-    const COLS = 3
-    const COL_WIDTH = 300
-    const ROW_HEIGHT = 190
-    const START_X = 20
-    const START_Y = 20
+    const COLS = 4
+    const COL_WIDTH = 286
+    const ROW_HEIGHT = 178
+    const START_X = 24
+    const START_Y = 24
+    const PRIO_RANK: Record<string, number> = {
+      URGENTE: 0,
+      ALTA: 1,
+      NORMAL: 2,
+      BAJA: 3
+    }
 
     const sorted = [...shownNotes].sort((a, b) => {
       if (a.pinned !== b.pinned) return a.pinned ? -1 : 1
-      const yDiff = (a.y ?? 0) - (b.y ?? 0)
-      if (Math.abs(yDiff) > 80) return yDiff
-      return (a.x ?? 0) - (b.x ?? 0)
+      const pa = PRIO_RANK[(a.priority || 'NORMAL').toUpperCase()] ?? 2
+      const pb = PRIO_RANK[(b.priority || 'NORMAL').toUpperCase()] ?? 2
+      if (pa !== pb) return pa - pb
+      if (a.date && b.date) return a.date.localeCompare(b.date)
+      if (a.date) return -1
+      if (b.date) return 1
+      return (a.createdAt || '').localeCompare(b.createdAt || '')
     })
 
     const updates = sorted.map((n, index) => {
@@ -1232,7 +1242,7 @@ export default function App() {
 
       {/* CONTENIDO PRINCIPAL */}
       <main className="main-content">
-        {section !== 'quality-plan' && (
+        {section === 'agenda' && (
           <header className="app-header">
             <div className="header-search-wrap">
               <Search size={16} strokeWidth={1.9} className="search-icon" />
@@ -1240,11 +1250,7 @@ export default function App() {
                 className="header-search-input"
                 value={query}
                 onChange={e => setQuery(e.target.value)}
-                placeholder={
-                  section === 'board'
-                    ? 'Buscar en notas de la pizarra…'
-                    : 'Buscar actividad, observación o categoría…'
-                }
+                placeholder="Buscar actividad, observación o categoría…"
               />
               {query ? (
                 <button
@@ -1320,6 +1326,7 @@ export default function App() {
               setActiveMember={setActiveMember}
               onReorganize={reorganizeNotes}
               onRefresh={() => reloadSecondaryData(true)}
+              onNewNote={() => setNoteComposer(true)}
             />
           )}
 

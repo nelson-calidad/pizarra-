@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   LayoutGrid, List, RefreshCw, Pin, RotateCcw, Check, X, AlertCircle, Trash2, Edit3, Archive,
-  User, Users, Copy, Focus, ArrowUpRight, History, CalendarClock
+  User, Users, Copy, Focus, ArrowUpRight, History, CalendarClock, Plus, Search, Lock
 } from 'lucide-react'
 import type { Note, ChecklistItem, ActivityEntry } from '../types'
 import { enqueue, fetchActivity, fetchChecklist, toSheet } from '../services/sheetsApi'
@@ -44,6 +44,7 @@ type BoardProps = {
   setActiveMember: (m: string) => void
   onReorganize?: () => void
   onRefresh?: () => Promise<void> | void
+  onNewNote?: () => void
 }
 
 export function BoardSection({
@@ -63,7 +64,8 @@ export function BoardSection({
   activeMember,
   setActiveMember,
   onReorganize,
-  onRefresh
+  onRefresh,
+  onNewNote
 }: BoardProps) {
   const [viewMode, setViewMode] = useState<'board' | 'list'>(() => {
     if (filter === 'Hechos' || filter === 'Archivados' || filter === 'Todos') return 'list'
@@ -201,8 +203,35 @@ export function BoardSection({
 
   return (
     <section className="board-page">
-      <div className="toolbar">
+      <div className="toolbar board-unified-toolbar">
         <div className="toolbar-left">
+          <div className="board-scope-pills" aria-label="Pizarras">
+            <button
+              type="button"
+              className={`board-scope-pill ${activeMember === 'Todos' ? 'active' : ''}`}
+              onClick={() => setActiveMember('Todos')}
+            >
+              Todas
+            </button>
+            {people.map(p => {
+              const isPrivate = p.trim().toUpperCase() === 'RAC'
+              return (
+                <button
+                  key={p}
+                  type="button"
+                  className={`board-scope-pill ${activeMember === p ? 'active' : ''}`}
+                  onClick={() => setActiveMember(p)}
+                  title={isPrivate ? 'Pizarra privada del RAC' : `Pizarra ${p}`}
+                >
+                  {isPrivate && <Lock size={11} strokeWidth={2.2} />}
+                  <span>{p}</span>
+                </button>
+              )
+            })}
+          </div>
+
+          <span className="toolbar-divider" aria-hidden="true" />
+
           <div className="filter-chips">
             {filterList.map(item => (
               <button
@@ -235,19 +264,25 @@ export function BoardSection({
               <span>Historial</span>
             </button>
           </div>
-
-          {query && (
-            <div className="active-filter-badge" title="Filtro activo">
-              <span>
-                Filtro: <b>{query}</b>
-              </span>
-              <button onClick={() => setQuery('')} title="Quitar filtro">
-                <X size={12} strokeWidth={2.4} />
-              </button>
-            </div>
-          )}
         </div>
+
         <div className="toolbar-right">
+          <div className="board-inline-search">
+            <Search size={13} className="search-icon" />
+            <input
+              type="text"
+              value={query}
+              onChange={e => setQuery(e.target.value)}
+              placeholder="Buscar nota…"
+              aria-label="Buscar nota"
+            />
+            {query && (
+              <button type="button" onClick={() => setQuery('')} title="Limpiar búsqueda">
+                <X size={12} />
+              </button>
+            )}
+          </div>
+
           <div className="segmented-control segmented-sm">
             <button
               type="button"
@@ -274,6 +309,18 @@ export function BoardSection({
               Listado
             </button>
           </div>
+
+          {onNewNote && (
+            <button
+              type="button"
+              className="btn-board-new-note"
+              onClick={onNewNote}
+              title="Crear nueva nota (Ctrl+N)"
+            >
+              <Plus size={15} strokeWidth={2.4} />
+              <span>Nueva nota</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -496,44 +543,14 @@ function NoteCard({
     >
       <div className="cardtop">
         <div className="card-badge-row">
-          <span className={`priority-pill priority-${note.priority.toLowerCase()}`}>
-            <b className={`prio-dot ${note.priority}`} />
-            {note.priority}
-          </span>
-          <span className="category-pill">{note.category}</span>
-          {showAssign ? (
-            <select
-              autoFocus
-              className="card-assignee-select"
-              value={note.assignee || ''}
-              onChange={e => {
-                update(note.id, { assignee: e.target.value || undefined })
-                setShowAssign(false)
-              }}
-              onBlur={() => setShowAssign(false)}
-              onClick={e => e.stopPropagation()}
-            >
-              <option value="">Sin asignar</option>
-              {(people || []).map((p: string) => (
-                <option value={p} key={p}>
-                  {p}
-                </option>
-              ))}
-            </select>
-          ) : (
-            <button
-              className={`assignee-pill assignee-pill-btn ${
-                note.assignee ? '' : 'assignee-pill-empty'
-              }`}
-              title="Clic para asignar persona"
-              onClick={e => {
-                e.stopPropagation()
-                setShowAssign(true)
-              }}
-            >
-              <User size={11} strokeWidth={2} />
-              <span>{note.assignee || 'Sin asignar'}</span>
-            </button>
+          {note.priority && note.priority.toUpperCase() !== 'NORMAL' && (
+            <span className={`priority-pill priority-${note.priority.toLowerCase()}`}>
+              <b className={`prio-dot ${note.priority}`} />
+              {note.priority}
+            </span>
+          )}
+          {note.category && note.category !== 'General' && (
+            <span className="category-pill">{note.category}</span>
           )}
         </div>
         {note.pinned && (
@@ -550,18 +567,54 @@ function NoteCard({
       )}
 
       <div className="card-meta">
-        {(note.date || note.time) && (
-          <span className={`date-badge ${isOverdue ? 'date-overdue' : ''}`}>
-            {isOverdue && <AlertCircle size={12} strokeWidth={2.2} />}
-            <span>{isOverdue ? 'Vencida' : formatNoteDateLabel(note.date, today)}</span>
-            {note.time && <span className="meta-time">· {note.time}</span>}
-          </span>
+        <div className="card-meta-left">
+          {(note.date || note.time) && (
+            <span className={`date-badge ${isOverdue ? 'date-overdue' : ''}`}>
+              {isOverdue && <AlertCircle size={12} strokeWidth={2.2} />}
+              <span>{isOverdue ? 'Vencida' : formatNoteDateLabel(note.date, today)}</span>
+              {note.time && <span className="meta-time">· {note.time}</span>}
+            </span>
+          )}
+          {note.checklistCount && note.checklistCount > 0 ? (
+            <span className="checklist-indicator">
+              <Check size={11} /> {note.checklistDone || 0}/{note.checklistCount}
+            </span>
+          ) : null}
+        </div>
+        {showAssign ? (
+          <select
+            autoFocus
+            className="card-assignee-select"
+            value={note.assignee || ''}
+            onChange={e => {
+              update(note.id, { assignee: e.target.value || undefined })
+              setShowAssign(false)
+            }}
+            onBlur={() => setShowAssign(false)}
+            onClick={e => e.stopPropagation()}
+          >
+            <option value="">Sin asignar</option>
+            {(people || []).map((p: string) => (
+              <option value={p} key={p}>
+                {p}
+              </option>
+            ))}
+          </select>
+        ) : (
+          <button
+            className={`assignee-pill assignee-pill-btn ${
+              note.assignee ? '' : 'assignee-pill-empty'
+            }`}
+            title="Clic para cambiar pizarra"
+            onClick={e => {
+              e.stopPropagation()
+              setShowAssign(true)
+            }}
+          >
+            <User size={10} strokeWidth={2.2} />
+            <span>{note.assignee || 'Asignar'}</span>
+          </button>
         )}
-        {note.checklistCount && note.checklistCount > 0 ? (
-          <span className="checklist-indicator">
-            <Check size={11} /> {note.checklistDone || 0}/{note.checklistCount}
-          </span>
-        ) : null}
       </div>
 
       <div className="actions">
@@ -709,7 +762,7 @@ export function NoteDetail({
     }, 350)
   }
 
-  const colors = ['yellow', 'blue', 'green', 'rose', 'violet']
+  const colors = ['yellow', 'blue', 'green', 'rose', 'violet', 'peach', 'teal']
 
   return (
     <aside className="detail-panel">

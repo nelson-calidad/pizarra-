@@ -8430,3 +8430,248 @@
   height: 100%;
   cursor: pointer;
 }
+
+
+/* ==========================================================================
+   PIZARRA — BARRA ÚNICA, SIDEBAR SIN TRABARSE Y NOTITAS PASTEL LIMPIAS
+   ========================================================================== */
+@media (min-width: 821px) {
+  .app-compact-sidebar .sidebar:focus-within:not(:hover) {
+    width: 42px;
+    padding-left: 3px;
+    padding-right: 3px;
+    overflow: hidden;
+  }
+  .app-compact-sidebar .sidebar:focus-within:not(:hover) .brand-info,
+  .app-compact-sidebar .sidebar:focus-within:not(:hover) .nav-label,
+  .app-compact-sidebar .sidebar:focus-within:not(:hover) .sidebar-section,
+  .app-compact-sidebar .sidebar:focus-within:not(:hover) .sidebar-footer,
+  .app-compact-sidebar .sidebar:focus-within:not(:hover) .badge-count {
+    display: none;
+  }
+  .app-compact-sidebar .sidebar:focus-within:not(:hover) .brand { padding-left: 0; }
+  .app-compact-sidebar .sidebar:focus-within:not(:hover) .nav-item {
+    padding-left: 0;
+    padding-right: 0;
+    justify-content: center;
+  }
+}
+
+.app-board .board-page {
+  height: 100vh;
+  height: 100dvh;
+}
+
+.board-unified-toolbar {
+  height: 54px;
+  padding: 0 18px;
+  gap: 12px;
+  background: rgba(255, 255, 255, 0.94);
+  backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--border);
+}
+
+.board-unified-toolbar .toolbar-left {
+  gap: 10px;
+  min-width: 0;
+  flex: 1;
+}
+
+.board-unified-toolbar .toolbar-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.board-scope-pills {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px;
+  border-radius: 10px;
+  background: #f1f5f9;
+  flex-shrink: 0;
+}
+
+.board-scope-pill {
+  height: 26px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all var(--transition-fast);
+}
+
+.board-scope-pill:hover {
+  color: var(--text);
+}
+
+.board-scope-pill.active {
+  background: #ffffff;
+  color: var(--accent);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+}
+
+.toolbar-divider {
+  width: 1px;
+  height: 20px;
+  background: var(--border);
+  flex-shrink: 0;
+}
+
+.board-inline-search {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  width: 170px;
+  padding: 0 10px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  transition: border-color var(--transition-fast), width var(--transition-fast), background var(--transition-fast);
+}
+
+.board-inline-search:focus-within {
+  width: 220px;
+  background: #ffffff;
+  border-color: var(--accent);
+}
+
+.board-inline-search input {
+  border: 0;
+  outline: 0;
+  background: transparent;
+  font-size: 12.5px;
+  color: var(--text);
+  width: 100%;
+  min-width: 0;
+}
+
+.board-inline-search button {
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  display: inline-flex;
+  padding: 2px;
+  cursor: pointer;
+}
+
+.btn-board-new-note {
+  height: 32px;
+  padding: 0 13px;
+  border-radius: 9px;
+  border: 0;
+  background: var(--accent);
+  color: #ffffff;
+  font-size: 12.5px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: 0 2px 8px rgba(94, 84, 240, 0.25);
+  transition: background var(--transition-fast), transform var(--transition-fast);
+}
+
+.btn-board-new-note:hover {
+  background: var(--accent-hover);
+  transform: translateY(-1px);
+}
+
+/* Barra de zoom flotante abajo a la derecha (no tapa las notas superiores) */
+.app-board .canvas-zoom-control {
+  top: auto;
+  bottom: 16px;
+  right: 18px;
+  height: 32px;
+  opacity: 0.9;
+  background: rgba(255, 255, 255, 0.94);
+  backdrop-filter: blur(8px);
+  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.09);
+}
+
+/* Notitas más limpias y paleta pastel refinada */
+.card {
+  border-radius: 16px;
+  padding: 15px 16px 13px;
+  box-shadow: 0 3px 10px rgba(15, 23, 42, 0.055), 0 1px 2px rgba(15, 23, 42, 0.04);
+  border: 1px solid rgba(15, 23, 42, 0.07);
+}
+
+.card:hover {
+  box-shadow: 0 10px 24px rgba(15, 23, 42, 0.09), 0 2px 6px rgba(15, 23, 42, 0.04);
+}
+
+.card.yellow { background: linear-gradient(180deg, #fffdf0 0%, #fef9d7 100%); border-color: #f3e6a8; }
+.card.blue   { background: linear-gradient(180deg, #f4faff 0%, #e4f2ff 100%); border-color: #c5e0fb; }
+.card.green  { background: linear-gradient(180deg, #f2fdf7 0%, #ddf8ea 100%); border-color: #b7ebd0; }
+.card.rose   { background: linear-gradient(180deg, #fff5f7 0%, #ffe6eb 100%); border-color: #fbcad5; }
+.card.violet { background: linear-gradient(180deg, #f8f5ff 0%, #ede6ff 100%); border-color: #d7c7fb; }
+.card.peach  { background: linear-gradient(180deg, #fff8f2 0%, #ffebd9 100%); border-color: #f8d2b0; }
+.card.teal   { background: linear-gradient(180deg, #f0fdfa 0%, #d8f6f0 100%); border-color: #aee6db; }
+
+.color-picker-btn.peach { background: #ffebd9; border-color: #f4be8e; }
+.color-picker-btn.teal  { background: #d8f6f0; border-color: #7cd4c2; }
+
+.card .cardtop {
+  min-height: 0;
+  margin-bottom: 4px;
+}
+
+.card .cardtop:has(.card-badge-row:empty):not(:has(.pin-badge)) {
+  display: none;
+}
+
+.card .card-title {
+  font-size: 14.5px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: #1e293b;
+  margin-top: 2px;
+}
+
+.card .card-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 10px;
+}
+
+.card .card-meta-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.card .assignee-pill-btn {
+  white-space: nowrap;
+  font-size: 10.5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.72);
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  color: #475569;
+}
+
+.card .assignee-pill-empty {
+  opacity: 0;
+  transition: opacity var(--transition-fast);
+}
+
+.card:hover .assignee-pill-empty {
+  opacity: 0.85;
+}

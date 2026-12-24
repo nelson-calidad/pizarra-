@@ -16,13 +16,27 @@ type Props = {
   onEditActivity?: (act: Activity) => void
   onDuplicateActivity?: (act: Activity) => void
   onTogglePauseActivity?: (act: Activity) => void
+  draggableCard?: boolean
+  isDragging?: boolean
+  isDropTarget?: boolean
+  onCardDragStart?: (e: React.DragEvent) => void
+  onCardDragEnd?: () => void
+  onCardDragOver?: (e: React.DragEvent) => void
+  onCardDrop?: (e: React.DragEvent) => void
 }
 
 export function GroupedExecutionCard({
   group,
   today,
   onChangeStatus,
-  onSelect
+  onSelect,
+  draggableCard = false,
+  isDragging = false,
+  isDropTarget = false,
+  onCardDragStart,
+  onCardDragEnd,
+  onCardDragOver,
+  onCardDrop
 }: Props) {
   if (!group.items || group.items.length === 0) return null
 
@@ -54,7 +68,16 @@ export function GroupedExecutionCard({
     <article
       className={`agenda-note-card action-tint-${actionType} ${
         allCompleted ? 'is-done' : ''
-      } ${hasOverdue ? 'is-overdue' : ''}`}
+      } ${hasOverdue ? 'is-overdue' : ''} ${
+        draggableCard ? 'is-draggable' : ''
+      } ${isDragging ? 'is-dragging' : ''} ${
+        isDropTarget ? 'is-drop-target' : ''
+      }`}
+      draggable={draggableCard}
+      onDragStart={onCardDragStart}
+      onDragEnd={onCardDragEnd}
+      onDragOver={onCardDragOver}
+      onDrop={onCardDrop}
       onClick={handleCardClick}
       role="button"
       tabIndex={0}

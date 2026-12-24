@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import {
   ChevronLeft, ChevronRight, Plus, CalendarClock, Calendar, SlidersHorizontal,
   Check, Ban, ChevronDown, ChevronUp, Edit3, Copy, PauseCircle, PlayCircle,
-  Trash2, Sparkles, CheckCircle2, Upload, Search, X, MoreVertical, RotateCcw
+  Trash2, Sparkles, CheckCircle2, Upload, Search, X, MoreVertical, RotateCcw, Eye
 } from 'lucide-react'
 import type {
   Activity, AgendaView, BranchScope, Execution, ExecStatus, Frequency, Note, PlannerEvent, Role
@@ -91,6 +91,45 @@ export function AgendaSection({
   const [showCompletedToday, setShowCompletedToday] = useState(false)
   const [importOpen, setImportOpen] = useState(false)
   const [collapsedBuckets, setCollapsedBuckets] = useState<Record<string, boolean>>({})
+  const [previewAsAnalyst, setPreviewAsAnalyst] = useState(false)
+  const [cardOrder, setCardOrder] = useState<string[]>(() => {
+    try {
+      const raw = localStorage.getItem('agenda-today-card-order')
+      const parsed = raw ? JSON.parse(raw) : []
+      return Array.isArray(parsed) ? parsed : []
+    } catch {
+      return []
+    }
+  })
+  const [dragItem, setDragItem] = useState<{
+    activityId: string
+    zone: 'today' | 'week'
+    items: Execution[]
+  } | null>(null)
+  const [dropZone, setDropZone] = useState<'today' | 'week' | null>(null)
+  const [dropCardId, setDropCardId] = useState<string | null>(null)
+
+  const isAnalystMode = currentUser === 'ANALISTA' || (currentUser === 'RAC' && previewAsAnalyst)
+  const effectivePerson: Role | 'TODOS' = isAnalystMode ? 'ANALISTA' : personFilter
+
+  const saveCardOrder = (next: string[]) => {
+    setCardOrder(next)
+    try { localStorage.setItem('agenda-today-card-order', JSON.stringify(next)) } catch {}
+  }
+
+  const nextWorkdayISO = (iso: string) => {
+    let d = addDays(iso, 1)
+    while (isWeekend(d)) d = addDays(d, 1)
+    return d
+  }
+
+  const handleToggleAnalystPreview = (enable: boolean) => {
+    setPreviewAsAnalyst(enable)
+    if (enable) {
+      setShowCatalog(false)
+      if (agendaView !== 'today' && agendaView !== 'week') setAgendaView('today')
+    }
+  }
 
   const toggleBucket = (name: string) => {
     setCollapsedBuckets(prev => ({ ...prev, [name]: !prev[name] }))
@@ -113,8 +152,8 @@ export function AgendaSection({
   )
 
   const filter = useMemo(
-    () => ({ person: personFilter, branch: branchFilter, query }),
-    [personFilter, branchFilter, query]
+    () => ({ person: effectivePerson, branch: branchFilter, query }),
+    [effectivePerson, branchFilter, query]
   )
 
   // ---- Modelo HOY (o día seleccionado) ----
@@ -123,10 +162,16 @@ export function AgendaSection({
     [activities, persistedExecutions, events, selectedDay, filter]
   )
 
-  const groupedTodayTasks = useMemo(
-    () => groupExecutionsByActivity(todayModel.todayTasks, actMap),
-    [todayModel.todayTasks, actMap]
-  )
+  const groupedTodayTasks = useMemo(() => {
+    const groups = groupExecutionsByActivity(todayModel.todayTasks, actMap)
+    if (!cardOrder.length) return groups
+    const rank = new Map(cardOrder.map((id, idx) => [id, idx]))
+    return [...groups].sort((a, b) => {
+      const ra = rank.has(a.activityId) ? rank.get(a.activityId)! : 9999
+      const rb = rank.has(b.activityId) ? rank.get(b.activityId)! : 9999
+      return ra - rb
+    })
+  }, [todayModel.todayTasks, actMap, cardOrder])
 
   const pendingFulfillmentsToday = useMemo(
     () =>
@@ -218,10 +263,59 @@ export function AgendaSection({
       })
   }, [groupedTodayTasks])
 
-  const groupedFlexibleSoon = useMemo(
-    () => groupExecutionsByActivity(todayModel.flexibleSoon, actMap),
-    [todayModel.flexibleSoon, actMap]
-  )
+  // Resto de la semana: flexibles próximas + pendientes de los días restantes de la semana
+  const weekUpcomingGroups = useMemo(() => {
+    const wd = weekday(selectedDay)
+    const daysToSun = wd === 0 ? 0 : 7 - wd
+    const fromNext = addDays(selectedDay, 1)
+    const toSun = addDays(selectedDay, Math.max(daysToSun, 1))
+    const weekRest =
+      fromNext <= toSun
+        ? buildExecutions(activities, persistedExecutions, events, fromNext, toSun).filter(
+            e =>
+              e.status !== 'REALIZADA' &&
+              e.status !== 'NO_REALIZADA' &&
+              matchesFilter(e, filter, actMap.get(e.activityId), selectedDay)
+          )
+        : []
+    const todayIds = new Set(todayModel.todayTasks.map(e => e.id))
+    const mergedMap = new Map<string, Execution>()
+    for (const ex of [...todayModel.flexibleSoon, ...weekRest]) {
+      if (!todayIds.has(ex.id) && !mergedMap.has(ex.id)) {
+        mergedMap.set(ex.id, ex)
+      }
+    }
+    return groupExecutionsByActivity(Array.from(mergedMap.values()), actMap)
+  }, [activities, persistedExecutions, events, selectedDay, filter, actMap, todayModel.flexibleSoon, todayModel.todayTasks])
+
+  const handleReorderToday = (fromId: string, toId: string) => {
+    if (fromId === toId) return
+    const ids = groupedTodayTasks.map(g => g.activityId)
+    const fromIdx = ids.indexOf(fromId)
+    const toIdx = ids.indexOf(toId)
+    if (fromIdx < 0 || toIdx < 0) return
+    const next = [...ids]
+    const [moved] = next.splice(fromIdx, 1)
+    next.splice(toIdx, 0, moved)
+    saveCardOrder(next)
+  }
+
+  const handleDropToZone = (targetZone: 'today' | 'week') => {
+    if (!dragItem) return
+    if (dragItem.zone === 'week' && targetZone === 'today') {
+      dragItem.items
+        .filter(ex => ex.status !== 'REALIZADA' && ex.status !== 'NO_REALIZADA')
+        .forEach(ex => onRescheduleExecution(ex, selectedDay))
+    } else if (dragItem.zone === 'today' && targetZone === 'week') {
+      const targetDate = nextWorkdayISO(selectedDay)
+      dragItem.items
+        .filter(ex => ex.status !== 'REALIZADA' && ex.status !== 'NO_REALIZADA')
+        .forEach(ex => onRescheduleExecution(ex, targetDate))
+    }
+    setDragItem(null)
+    setDropZone(null)
+    setDropCardId(null)
+  }
 
   const groupedCompletedToday = useMemo(
     () => groupExecutionsByActivity(todayModel.completedToday, actMap),
@@ -321,41 +415,67 @@ export function AgendaSection({
             <span>Semana</span>
           </button>
 
-          <button
-            type="button"
-            role="tab"
-            aria-selected={agendaView === 'month' && !showCatalog}
-            className={`agenda-tab-btn ${agendaView === 'month' && !showCatalog ? 'active' : ''}`}
-            onClick={() => {
-              setShowCatalog(false)
-              setAgendaView('month')
-            }}
-          >
-            <span>Mes</span>
-          </button>
+          {!isAnalystMode && (
+            <>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={agendaView === 'month' && !showCatalog}
+                className={`agenda-tab-btn ${agendaView === 'month' && !showCatalog ? 'active' : ''}`}
+                onClick={() => {
+                  setShowCatalog(false)
+                  setAgendaView('month')
+                }}
+              >
+                <span>Mes</span>
+              </button>
 
-          <button
-            type="button"
-            role="tab"
-            aria-selected={agendaView === 'backlog' && !showCatalog}
-            className={`agenda-tab-btn ${agendaView === 'backlog' && !showCatalog ? 'active' : ''}`}
-            onClick={() => {
-              setShowCatalog(false)
-              setAgendaView('backlog')
-            }}
-            title="Compromisos de períodos pasados que aún no se registraron"
-          >
-            <span>Anteriores</span>
-            {backlogModel.totalCount > 0 && (
-              <em className="tab-pill tone-muted" style={{ background: 'var(--color-bg-subtle, #cbd5e1)', color: '#334155' }}>
-                {backlogModel.totalCount}
-              </em>
-            )}
-          </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={agendaView === 'backlog' && !showCatalog}
+                className={`agenda-tab-btn ${agendaView === 'backlog' && !showCatalog ? 'active' : ''}`}
+                onClick={() => {
+                  setShowCatalog(false)
+                  setAgendaView('backlog')
+                }}
+                title="Compromisos de períodos pasados que aún no se registraron"
+              >
+                <span>Anteriores</span>
+                {backlogModel.totalCount > 0 && (
+                  <em className="tab-pill tone-muted" style={{ background: 'var(--color-bg-subtle, #cbd5e1)', color: '#334155' }}>
+                    {backlogModel.totalCount}
+                  </em>
+                )}
+              </button>
+            </>
+          )}
         </div>
 
-        {/* Filtro único y opcional por sucursal (Todas | Jujuy | Salta) */}
+        {/* Filtro por sucursal + Vista Analista (solo para RAC) */}
         <div className="agenda-filters">
+          {currentUser === 'RAC' && (
+            <div className="segmented-control segmented-xs agenda-role-switch" aria-label="Modo de vista">
+              <button
+                type="button"
+                className={!previewAsAnalyst ? 'active' : ''}
+                onClick={() => handleToggleAnalystPreview(false)}
+                title="Ver todas las actividades y herramientas del RAC"
+              >
+                Todo (RAC)
+              </button>
+              <button
+                type="button"
+                className={previewAsAnalyst ? 'active' : ''}
+                onClick={() => handleToggleAnalystPreview(true)}
+                title="Ver y gestionar desde la vista exacta de la Analista"
+              >
+                <Eye size={12} style={{ display: 'inline', verticalAlign: 'middle', marginRight: 4 }} />
+                Vista Analista
+              </button>
+            </div>
+          )}
+
           <div className="segmented-control segmented-xs" aria-label="Filtro por sucursal">
             <button
               type="button"
@@ -380,38 +500,54 @@ export function AgendaSection({
             </button>
           </div>
 
-          {/* Acceso discreto a Eventos, Catálogo e Importación */}
-          <button
-            type="button"
-            className="btn-discreet"
-            onClick={() => setImportOpen(true)}
-            title="Importar catálogo de actividades desde archivo JSON"
-          >
-            <Upload size={14} />
-            <span>Importar</span>
-          </button>
+          {!isAnalystMode && (
+            <>
+              {/* Acceso discreto a Eventos, Catálogo e Importación */}
+              <button
+                type="button"
+                className="btn-discreet"
+                onClick={() => setImportOpen(true)}
+                title="Importar catálogo de actividades desde archivo JSON"
+              >
+                <Upload size={14} />
+                <span>Importar</span>
+              </button>
 
-          <button
-            type="button"
-            className="btn-discreet"
-            onClick={onOpenEvents}
-            title="Registrar fecha confirmada de PCGC, cierre de indicadores, auditoría o visita"
-          >
-            <CalendarClock size={14} />
-            <span>Eventos</span>
-          </button>
+              <button
+                type="button"
+                className="btn-discreet"
+                onClick={onOpenEvents}
+                title="Registrar fecha confirmada de PCGC, cierre de indicadores, auditoría o visita"
+              >
+                <CalendarClock size={14} />
+                <span>Eventos</span>
+              </button>
 
-          <button
-            type="button"
-            className={`btn-discreet ${showCatalog ? 'active' : ''}`}
-            onClick={() => setShowCatalog(s => !s)}
-            title="Administrar catálogo de actividades recurrentes"
-          >
-            <SlidersHorizontal size={14} />
-            <span>Catálogo ({activeActivities.length})</span>
-          </button>
+              <button
+                type="button"
+                className={`btn-discreet ${showCatalog ? 'active' : ''}`}
+                onClick={() => setShowCatalog(s => !s)}
+                title="Administrar catálogo de actividades recurrentes"
+              >
+                <SlidersHorizontal size={14} />
+                <span>Catálogo ({activeActivities.length})</span>
+              </button>
+            </>
+          )}
         </div>
       </div>
+
+      {currentUser === 'RAC' && previewAsAnalyst && (
+        <div className="analyst-preview-banner">
+          <span>
+            <Eye size={14} />
+            <strong>Vista de Analista activa:</strong> estás viendo y operando exactamente lo que ve la Analista (Hoy y En esta semana).
+          </span>
+          <button type="button" onClick={() => handleToggleAnalystPreview(false)}>
+            Volver a vista RAC (Todo)
+          </button>
+        </div>
+      )}
 
       {/* PANEL DISCRETO DE CATÁLOGO DE REGLAS */}
       {showCatalog ? (
@@ -521,18 +657,38 @@ export function AgendaSection({
             </div>
           )}
 
-          {/* Actividades para el día seleccionado */}
-          <div className="exec-group">
+          {/* Actividades para el día seleccionado (zona protagonista arrastrable) */}
+          <div
+            className={`exec-group exec-group-today ${
+              dropZone === 'today' ? 'is-drop-zone-active' : ''
+            }`}
+            onDragOver={e => {
+              e.preventDefault()
+              if (dragItem && dropZone !== 'today') setDropZone('today')
+            }}
+            onDragLeave={e => {
+              if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+                setDropZone(z => (z === 'today' ? null : z))
+              }
+            }}
+            onDrop={e => {
+              e.preventDefault()
+              handleDropToZone('today')
+            }}
+          >
             <div className="exec-group-header">
-              <h2>
-                {selectedDay === today
-                  ? 'Para hacer hoy'
-                  : selectedDay === addDays(today, 1)
-                  ? 'Para hacer mañana'
-                  : selectedDay === addDays(today, -1)
-                  ? 'Programado ayer'
-                  : `Para hacer el ${shortDate(selectedDay)}`}
-              </h2>
+              <div className="exec-group-title-wrap">
+                <h2>
+                  {selectedDay === today
+                    ? 'Para hacer hoy'
+                    : selectedDay === addDays(today, 1)
+                    ? 'Para hacer mañana'
+                    : selectedDay === addDays(today, -1)
+                    ? 'Programado ayer'
+                    : `Para hacer el ${shortDate(selectedDay)}`}
+                </h2>
+                <span className="exec-group-hint">Arrastrá las notitas para ordenar tu día</span>
+              </div>
               <span className="group-count-pill tone-neutral">
                 {pendingFulfillmentsToday} {pendingFulfillmentsToday === 1 ? 'pendiente' : 'pendientes'}
               </span>
@@ -542,7 +698,7 @@ export function AgendaSection({
                 <CheckCircle2 size={20} />
                 <span>
                   {selectedDay === today
-                    ? 'No quedan cumplimientos pendientes programados para hoy.'
+                    ? 'No quedan cumplimientos pendientes programados para hoy. Podés arrastrar una tarea de "En esta semana" hacia acá.'
                     : `No hay cumplimientos pendientes programados para el ${shortDate(selectedDay)}.`}
                 </span>
               </div>
@@ -585,6 +741,35 @@ export function AgendaSection({
                               group={group}
                               today={today}
                               currentUser={currentUser}
+                              draggableCard={true}
+                              isDragging={dragItem?.activityId === group.activityId && dragItem.zone === 'today'}
+                              isDropTarget={dropCardId === group.activityId}
+                              onCardDragStart={() =>
+                                setDragItem({ activityId: group.activityId, zone: 'today', items: group.items })
+                              }
+                              onCardDragEnd={() => {
+                                setDragItem(null)
+                                setDropZone(null)
+                                setDropCardId(null)
+                              }}
+                              onCardDragOver={e => {
+                                e.preventDefault()
+                                if (dragItem?.zone === 'today' && dragItem.activityId !== group.activityId) {
+                                  setDropCardId(group.activityId)
+                                }
+                              }}
+                              onCardDrop={e => {
+                                e.preventDefault()
+                                e.stopPropagation()
+                                if (dragItem?.zone === 'today') {
+                                  handleReorderToday(dragItem.activityId, group.activityId)
+                                  setDragItem(null)
+                                  setDropZone(null)
+                                  setDropCardId(null)
+                                } else {
+                                  handleDropToZone('today')
+                                }
+                              }}
                               onChangeStatus={onChangeStatus}
                               onChangeExecutor={onChangeExecutor}
                               onReschedule={onRescheduleExecution}
@@ -609,6 +794,35 @@ export function AgendaSection({
                     group={group}
                     today={today}
                     currentUser={currentUser}
+                    draggableCard={true}
+                    isDragging={dragItem?.activityId === group.activityId && dragItem.zone === 'today'}
+                    isDropTarget={dropCardId === group.activityId}
+                    onCardDragStart={() =>
+                      setDragItem({ activityId: group.activityId, zone: 'today', items: group.items })
+                    }
+                    onCardDragEnd={() => {
+                      setDragItem(null)
+                      setDropZone(null)
+                      setDropCardId(null)
+                    }}
+                    onCardDragOver={e => {
+                      e.preventDefault()
+                      if (dragItem?.zone === 'today' && dragItem.activityId !== group.activityId) {
+                        setDropCardId(group.activityId)
+                      }
+                    }}
+                    onCardDrop={e => {
+                      e.preventDefault()
+                      e.stopPropagation()
+                      if (dragItem?.zone === 'today') {
+                        handleReorderToday(dragItem.activityId, group.activityId)
+                        setDragItem(null)
+                        setDropZone(null)
+                        setDropCardId(null)
+                      } else {
+                        handleDropToZone('today')
+                      }
+                    }}
                     onChangeStatus={onChangeStatus}
                     onChangeExecutor={onChangeExecutor}
                     onReschedule={onRescheduleExecution}
@@ -623,22 +837,54 @@ export function AgendaSection({
             )}
           </div>
 
-          {/* 3. Apartado secundario: Flexibles próximas a vencer */}
-          {todayModel.flexibleSoon.length > 0 && (
-            <div className="exec-group group-secondary">
+          {/* 3. Apartado secundario: En esta semana (para organizarse) */}
+          {(weekUpcomingGroups.length > 0 || dragItem?.zone === 'today') && (
+            <div
+              className={`exec-group group-secondary exec-group-week ${
+                dropZone === 'week' ? 'is-drop-zone-active' : ''
+              }`}
+              onDragOver={e => {
+                e.preventDefault()
+                if (dragItem && dropZone !== 'week') setDropZone('week')
+              }}
+              onDragLeave={e => {
+                if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+                  setDropZone(z => (z === 'week' ? null : z))
+                }
+              }}
+              onDrop={e => {
+                e.preventDefault()
+                handleDropToZone('week')
+              }}
+            >
               <div className="exec-group-header">
-                <h2>Próximas a vencer</h2>
+                <div className="exec-group-title-wrap">
+                  <h2>En esta semana</h2>
+                  <span className="exec-group-hint">
+                    Para organizarte esta semana · arrastrá hacia arriba para pasar a hoy
+                  </span>
+                </div>
                 <span className="group-count-pill tone-warning">
-                  {todayModel.flexibleSoon.length}
+                  {weekUpcomingGroups.length}
                 </span>
               </div>
               <div className="exec-group-list">
-                {groupedFlexibleSoon.map(group => (
+                {weekUpcomingGroups.map(group => (
                   <GroupedExecutionCard
                     key={group.activityId}
                     group={group}
                     today={today}
                     currentUser={currentUser}
+                    draggableCard={true}
+                    isDragging={dragItem?.activityId === group.activityId && dragItem.zone === 'week'}
+                    onCardDragStart={() =>
+                      setDragItem({ activityId: group.activityId, zone: 'week', items: group.items })
+                    }
+                    onCardDragEnd={() => {
+                      setDragItem(null)
+                      setDropZone(null)
+                      setDropCardId(null)
+                    }}
                     onChangeStatus={onChangeStatus}
                     onChangeExecutor={onChangeExecutor}
                     onReschedule={onRescheduleExecution}

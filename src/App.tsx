@@ -770,6 +770,18 @@ export default function App() {
     }
   }
 
+  const quickUpdateActivityTime = (act: Activity, time: string) => {
+    const now = new Date().toISOString()
+    const cleanTime = time.trim()
+    const baseDesc = (act.description || '')
+      .replace(/^⏰\s*\d{1,2}:\d{2}\s*(·\s*)?/, '')
+      .trim()
+    const nextDesc = [cleanTime ? `⏰ ${cleanTime}` : '', baseDesc].filter(Boolean).join(' · ')
+    const next: Activity = { ...act, description: nextDesc || undefined, updatedAt: now }
+    setActivities(list => list.map(a => (a.id === act.id ? next : a)))
+    enqueue('upsertActivity', next.id, activityToSheet(next))
+  }
+
   const quickUpdateActivityOwner = (act: Activity, target: 'RAC' | 'ANALISTA' | 'AMBOS') => {
     const now = new Date().toISOString()
     const next: Activity =
@@ -1448,13 +1460,9 @@ export default function App() {
           currentUser={currentUser}
           onUpdateExecution={upsertExecutionLocal}
           onChangeStatus={handleChangeExecStatus}
-          onEditActivity={act =>
-            setActivityModal({ open: true, initial: act, isEdit: true })
-          }
-          onDuplicateActivity={duplicateActivity}
-          onTogglePauseActivity={togglePauseActivity}
+          onQuickChangeOwner={quickUpdateActivityOwner}
+          onQuickUpdateTime={quickUpdateActivityTime}
           onDeleteActivity={deactivateActivity}
-          onSelectExecution={ex => setSelectedExecId(ex.id)}
           onClose={() => setSelectedExecId(null)}
         />
       )}

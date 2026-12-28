@@ -712,13 +712,22 @@ export default function App() {
   const quickAddDayActivity = (data: {
     name: string
     date: string
+    time?: string
+    notes?: string
     responsible: Role
+    shared?: boolean
     branch: BranchScope
+    completed?: boolean
   }) => {
     const now = new Date().toISOString()
+    const timePrefix = data.time ? `⏰ ${data.time}` : ''
+    const cleanNotes = (data.notes || '').trim()
+    const combinedDesc = [timePrefix, cleanNotes].filter(Boolean).join(' · ')
     const created: Activity = {
       id: crypto.randomUUID(),
       name: data.name,
+      description: combinedDesc || undefined,
+      notes: cleanNotes || undefined,
       frequency: 'UNICA',
       interval: 1,
       startDate: data.date,
@@ -726,6 +735,7 @@ export default function App() {
       branch: data.branch,
       splitBranches: data.branch === 'AMBAS',
       responsible: data.responsible,
+      completionMode: data.shared ? 'CONJUNTA' : 'CUALQUIERA',
       category: 'General',
       state: 'ACTIVA',
       createdBy: currentUser,
@@ -734,6 +744,30 @@ export default function App() {
     }
     setActivities(list => [...list, created])
     enqueue('upsertActivity', created.id, activityToSheet(created))
+
+    if (data.completed || cleanNotes) {
+      const execBranch = data.branch === 'AMBAS' ? 'JUJUY' : data.branch
+      const execId = `${created.id}__${data.date}__${execBranch}`
+      const exec: Execution = {
+        id: execId,
+        activityId: created.id,
+        activityName: created.name,
+        period: data.date,
+        branch: execBranch,
+        dueDate: data.date,
+        executor: data.responsible,
+        status: data.completed ? 'REALIZADA' : 'PENDIENTE',
+        note: cleanNotes || undefined,
+        completedAt: data.completed ? now : undefined,
+        completedBy: data.completed ? currentUser : undefined,
+        completionMode: created.completionMode,
+        virtual: false,
+        createdAt: now,
+        updatedAt: now
+      }
+      setExecutions(curr => [...curr, exec])
+      enqueue('upsertExecution', exec.id, executionToSheet(exec))
+    }
   }
 
   const quickUpdateActivityOwner = (act: Activity, target: 'RAC' | 'ANALISTA' | 'AMBOS') => {

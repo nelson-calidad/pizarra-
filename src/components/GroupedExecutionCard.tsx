@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Users, CheckCircle2, Check, Eye, Send, ClipboardCheck, CheckSquare, CalendarArrowUp, MessageSquare } from 'lucide-react'
+import { Users, CheckCircle2, Check, Eye, Send, ClipboardCheck, CheckSquare, CalendarArrowUp, MessageSquare, Clock } from 'lucide-react'
 import type { Activity, Execution, ExecStatus, Role } from '../types'
 import { addDays, isWeekend, parseISO, weekday } from '../lib/dates'
 import { BRANCH_LABEL, describeRule, getActionType, ACTION_TYPE_LABEL } from '../lib/labels'
@@ -78,6 +78,8 @@ export function GroupedExecutionCard({
     ex => ex.status !== 'REALIZADA' && ex.status !== 'NO_REALIZADA' && ex.dueDate < today
   )
   const hasNote = group.items.some(ex => !!(ex.note && ex.note.trim()))
+  const timeMatch = (act?.description || '').match(/⏰\s*(\d{1,2}:\d{2})/)
+  const scheduledTime = timeMatch ? timeMatch[1] : null
   const baseDate = group.items[0]?.dueDate || today
   const nextDays = postponeOpen ? upcomingWorkdays(baseDate >= today ? baseDate : today, 4) : []
 
@@ -160,8 +162,15 @@ export function GroupedExecutionCard({
 
       <h3 className="agenda-note-title">{group.activityName}</h3>
 
-      {recurrenceSubtitle && (
-        <p className="agenda-note-sub">{recurrenceSubtitle}</p>
+      {(recurrenceSubtitle || scheduledTime) && (
+        <p className="agenda-note-sub">
+          {scheduledTime && (
+            <span className="agenda-time-badge">
+              <Clock size={11} /> {scheduledTime}
+            </span>
+          )}
+          {recurrenceSubtitle && <span>{recurrenceSubtitle}</span>}
+        </p>
       )}
 
       {postponeOpen && (

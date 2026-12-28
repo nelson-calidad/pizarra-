@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import {
-  ChevronLeft, ChevronRight, Plus, Calendar,
+  ChevronLeft, ChevronRight, Plus, Calendar, Clock,
   Check, Ban, ChevronDown, ChevronUp, Edit3, Copy, PauseCircle, PlayCircle,
   Trash2, Sparkles, CheckCircle2, Upload, Search, X, MoreVertical, RotateCcw, Eye
 } from 'lucide-react'
@@ -54,8 +54,12 @@ type Props = {
   onQuickAddActivity?: (data: {
     name: string
     date: string
+    time?: string
+    notes?: string
     responsible: Role
+    shared?: boolean
     branch: BranchScope
+    completed?: boolean
   }) => void
   onQueryChange?: (q: string) => void
   onOpenEvents: () => void
@@ -68,7 +72,6 @@ export function AgendaSection({
   activities,
   persistedExecutions,
   events,
-  notes,
   today,
   currentUser,
   personFilter = 'TODOS',
@@ -80,7 +83,6 @@ export function AgendaSection({
   onRescheduleExecution,
   onSaveObservation,
   onSelectExecution,
-  onSelectNote,
   onOpenNewActivity,
   onEditActivity,
   onDuplicateActivity,
@@ -103,7 +105,62 @@ export function AgendaSection({
   const [showTodayList, setShowTodayList] = useState(true)
   const [showWeekList, setShowWeekList] = useState(false)
   const [quickText, setQuickText] = useState('')
+  const [quickTime, setQuickTime] = useState('')
   const [quickOwner, setQuickOwner] = useState<Role>('ANALISTA')
+  const [showDailyInCal, setShowDailyInCal] = useState(false)
+  const [quickDrawer, setQuickDrawer] = useState<{
+    open: boolean
+    name: string
+    date: string
+    time: string
+    notes: string
+    owner: 'ANALISTA' | 'RAC' | 'AMBOS'
+    branch: BranchScope
+    completed: boolean
+  }>({
+    open: false,
+    name: '',
+    date: today,
+    time: '',
+    notes: '',
+    owner: 'ANALISTA',
+    branch: 'GENERAL',
+    completed: false
+  })
+
+  const openQuickDrawer = (prefill?: Partial<typeof quickDrawer>) => {
+    setQuickDrawer({
+      open: true,
+      name: prefill?.name ?? quickText.trim(),
+      date: prefill?.date ?? selectedDay,
+      time: prefill?.time ?? quickTime,
+      notes: prefill?.notes ?? '',
+      owner: prefill?.owner ?? (isAnalystMode ? 'ANALISTA' : quickOwner),
+      branch:
+        prefill?.branch ??
+        (branchFilter === 'JUJUY' || branchFilter === 'SALTA' ? branchFilter : 'GENERAL'),
+      completed: prefill?.completed ?? false
+    })
+  }
+
+  const handleSaveQuickDrawer = (e: React.FormEvent) => {
+    e.preventDefault()
+    const clean = quickDrawer.name.trim()
+    if (!clean || !onQuickAddActivity) return
+    onQuickAddActivity({
+      name: clean,
+      date: quickDrawer.date || selectedDay,
+      time: quickDrawer.time.trim() || undefined,
+      notes: quickDrawer.notes.trim() || undefined,
+      responsible: quickDrawer.owner === 'RAC' ? 'RAC' : 'ANALISTA',
+      shared: quickDrawer.owner === 'AMBOS',
+      branch: quickDrawer.branch,
+      completed: quickDrawer.completed
+    })
+    setQuickText('')
+    setQuickTime('')
+    setQuickDrawer(d => ({ ...d, open: false, name: '', time: '', notes: '', completed: false }))
+  }
   const [cardOrder, setCardOrder] = useState<string[]>(() => {
     try {
       const raw = localStorage.getItem('agenda-today-card-order')
@@ -313,37 +370,51 @@ export function AgendaSection({
 
   return (
     <section className="agenda-page">
-      {/* Barra ultra mínima solo para RAC: Agenda / Catálogo + RAC / Analista */}
-      {currentUser === 'RAC' && (
-        <div className="agenda-toolbar">
-          <div className="agenda-views-tabs" role="tablist" aria-label="Secciones de Agenda">
+      {/* Barra superior limpia: Agenda | Calendario (+ Catálogo y RAC/Analista para RAC) */}
+      <div className="agenda-toolbar">
+        <div className="agenda-views-tabs" role="tablist" aria-label="Secciones de Agenda">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={!showCatalog && agendaView !== 'month'}
+            className={`agenda-tab-btn ${!showCatalog && agendaView !== 'month' ? 'active' : ''}`}
+            onClick={() => {
+              setShowCatalog(false)
+              setAgendaView('today')
+            }}
+          >
+            <span>Agenda</span>
+          </button>
+
+          <button
+            type="button"
+            role="tab"
+            aria-selected={!showCatalog && agendaView === 'month'}
+            className={`agenda-tab-btn ${!showCatalog && agendaView === 'month' ? 'active' : ''}`}
+            onClick={() => {
+              setShowCatalog(false)
+              setAgendaView('month')
+            }}
+          >
+            <Calendar size={14} />
+            <span>Calendario</span>
+          </button>
+
+          {currentUser === 'RAC' && !isAnalystMode && (
             <button
               type="button"
               role="tab"
-              aria-selected={!showCatalog}
-              className={`agenda-tab-btn ${!showCatalog ? 'active' : ''}`}
-              onClick={() => {
-                setShowCatalog(false)
-                setAgendaView('today')
-              }}
+              aria-selected={showCatalog}
+              className={`agenda-tab-btn ${showCatalog ? 'active' : ''}`}
+              onClick={() => setShowCatalog(true)}
             >
-              <span>Agenda</span>
+              <span>Catálogo</span>
+              <em className="tab-pill tone-muted">{activeActivities.length}</em>
             </button>
+          )}
+        </div>
 
-            {!isAnalystMode && (
-              <button
-                type="button"
-                role="tab"
-                aria-selected={showCatalog}
-                className={`agenda-tab-btn ${showCatalog ? 'active' : ''}`}
-                onClick={() => setShowCatalog(true)}
-              >
-                <span>Catálogo</span>
-                <em className="tab-pill tone-muted">{activeActivities.length}</em>
-              </button>
-            )}
-          </div>
-
+        {currentUser === 'RAC' && (
           <div className="agenda-filters">
             <div className="segmented-control segmented-xs agenda-role-switch" aria-label="Modo de vista">
               <button
@@ -365,8 +436,8 @@ export function AgendaSection({
               </button>
             </div>
           </div>
-        </div>
-      )}
+        )}
+      </div>
 
       {/* PANEL DE CATÁLOGO DE ACTIVIDADES */}
       {showCatalog ? (
@@ -464,24 +535,26 @@ export function AgendaSection({
             </div>
           )}
 
-          {/* Entrada rápida en 1 paso: escribir + Enter */}
+          {/* Entrada rápida: Enter agrega directo, o "Agregar" abre el panel completo (hora, día, observaciones, finalizada) */}
           {onQuickAddActivity && (
             <form
               className="agenda-quick-add"
               onSubmit={e => {
                 e.preventDefault()
                 const clean = quickText.trim()
-                if (!clean) return
+                if (!clean) {
+                  openQuickDrawer()
+                  return
+                }
                 onQuickAddActivity({
                   name: clean,
                   date: selectedDay,
+                  time: quickTime.trim() || undefined,
                   responsible: isAnalystMode ? 'ANALISTA' : quickOwner,
-                  branch:
-                    branchFilter === 'JUJUY' || branchFilter === 'SALTA'
-                      ? branchFilter
-                      : 'GENERAL'
+                  branch: 'GENERAL'
                 })
                 setQuickText('')
+                setQuickTime('')
               }}
             >
               <Plus size={16} className="agenda-quick-plus" />
@@ -492,13 +565,22 @@ export function AgendaSection({
                 onChange={e => setQuickText(e.target.value)}
                 placeholder={
                   currentUser === 'RAC'
-                    ? `Anotar tarea para ${
+                    ? `Anotar tarea o reunión para ${
                         isAnalystMode || quickOwner === 'ANALISTA' ? 'la Analista' : 'RAC'
                       } (${selectedDay === today ? 'hoy' : shortDate(selectedDay)})…`
-                    : `Anotar tarea para ${selectedDay === today ? 'hoy' : shortDate(selectedDay)}…`
+                    : `Anotar tarea o reunión para ${selectedDay === today ? 'hoy' : shortDate(selectedDay)}…`
                 }
                 maxLength={180}
               />
+              <label className="agenda-quick-time" title="Hora opcional">
+                <Clock size={13} />
+                <input
+                  type="time"
+                  value={quickTime}
+                  onChange={e => setQuickTime(e.target.value)}
+                  aria-label="Hora opcional"
+                />
+              </label>
               {currentUser === 'RAC' && !isAnalystMode && (
                 <button
                   type="button"
@@ -514,9 +596,10 @@ export function AgendaSection({
                 </button>
               )}
               <button
-                type="submit"
+                type="button"
                 className="agenda-quick-submit"
-                disabled={!quickText.trim()}
+                onClick={() => openQuickDrawer()}
+                title="Abrir panel para elegir día, hora, observaciones o marcar finalizada"
               >
                 Agregar
               </button>
@@ -968,210 +1051,165 @@ export function AgendaSection({
         </div>
       ) : agendaView === 'month' ? (
         /* =========================================================
-           VISTA 3: MES (Calendario limpio + detalle del día seleccionado)
+           VISTA 3: CALENDARIO A PANTALLA COMPLETA (estilo Google/Notion Calendar)
            ========================================================= */
-        <div className="month-container">
-          <div className="period-nav-group" style={{ marginBottom: 12 }}>
-            <button
-              type="button"
-              className="period-arrow-btn"
-              onClick={() => stepMonth(-1)}
-              title="Mes anterior"
-            >
-              <ChevronLeft size={16} />
-            </button>
-            <h2 className="week-range-title">{monthLabel(mStart.slice(0, 7))}</h2>
-            <button
-              type="button"
-              className="period-arrow-btn"
-              onClick={() => stepMonth(1)}
-              title="Mes siguiente"
-            >
-              <ChevronRight size={16} />
-            </button>
-            <button
-              type="button"
-              className="btn-today-chip"
-              onClick={() => {
-                setCalYear(initParts.y)
-                setCalMonth(initParts.m)
-                setSelectedCalDate(today)
-              }}
-            >
-              Hoy
-            </button>
+        <div className="fullcal-container">
+          <div className="fullcal-header">
+            <div className="fullcal-header-left">
+              <div className="today-day-switcher">
+                <button
+                  type="button"
+                  className="today-day-btn"
+                  onClick={() => stepMonth(-1)}
+                  title="Mes anterior"
+                  aria-label="Mes anterior"
+                >
+                  <ChevronLeft size={15} />
+                </button>
+                <button
+                  type="button"
+                  className="today-day-pill"
+                  onClick={() => {
+                    setCalYear(initParts.y)
+                    setCalMonth(initParts.m)
+                    setSelectedCalDate(today)
+                  }}
+                >
+                  Hoy
+                </button>
+                <button
+                  type="button"
+                  className="today-day-btn"
+                  onClick={() => stepMonth(1)}
+                  title="Mes siguiente"
+                  aria-label="Mes siguiente"
+                >
+                  <ChevronRight size={15} />
+                </button>
+              </div>
+              <h2 className="fullcal-title">{monthLabel(mStart.slice(0, 7))}</h2>
+            </div>
+
+            <div className="fullcal-header-right">
+              <label className="fullcal-toggle-daily">
+                <input
+                  type="checkbox"
+                  checked={showDailyInCal}
+                  onChange={e => setShowDailyInCal(e.target.checked)}
+                />
+                <span>Mostrar diarias</span>
+              </label>
+              <button
+                type="button"
+                className="btn-agenda-new-compact"
+                onClick={() => openQuickDrawer({ date: selectedCalDate || today })}
+              >
+                <Plus size={14} strokeWidth={2.4} />
+                <span>Agendar</span>
+              </button>
+            </div>
           </div>
 
-          <div className="month-split-layout">
-            <div className="calendar-container month-grid-card">
-              <div className="calhead">
-                {['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'].map(x => (
-                  <span key={x}>{x}</span>
-                ))}
-              </div>
-              <div className="grid">
-                {Array.from({ length: startDow }, (_, i) => (
-                  <div className="empty-day" key={'b' + i} />
-                ))}
-                {Array.from({ length: totalDays }, (_, i) => {
+          <div className="fullcal-board">
+            <div className="fullcal-weekdays">
+              {['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'].map(d => (
+                <div key={d}>{d}</div>
+              ))}
+            </div>
+            <div className="fullcal-grid">
+              {(() => {
+                // Empezar la semana el Lunes (0=Lun .. 6=Dom)
+                const mondayLead = startDow === 0 ? 6 : startDow - 1
+                const blanks = Array.from({ length: mondayLead }, (_, i) => (
+                  <div className="fullcal-cell is-empty" key={'b' + i} />
+                ))
+                const dayCells = Array.from({ length: totalDays }, (_, i) => {
                   const day = i + 1
                   const ds = fromParts(calYear, calMonth, day)
                   const isWknd = isWeekend(ds)
-
-                  // En las celdas del mes: si es fin de semana, excluimos actividades exclusivas
-                  // de días hábiles (businessDaysOnly) no realizadas para no generar falsas obligaciones.
-                  const dayAllExecs = monthExecutions.filter(e => {
+                  const dayRawExecs = monthExecutions.filter(e => {
                     const act = actMap.get(e.activityId)
-                    if (isWknd && act?.businessDaysOnly && e.status !== 'REALIZADA') {
-                      return false
-                    }
-                    return (
-                      e.dueDate === ds ||
-                      (e.windowStart && e.windowStart <= ds && ds <= e.dueDate && !act?.flexible)
-                    )
+                    if (!showDailyInCal && act?.frequency === 'DIARIA') return false
+                    if (isWknd && act?.businessDaysOnly && e.status !== 'REALIZADA') return false
+                    return e.dueDate === ds
                   })
-
+                  const groupedDay = groupExecutionsByActivity(dayRawExecs, actMap).sort((a, b) => {
+                    const ta = (a.activity?.description || '').match(/⏰\s*(\d{1,2}:\d{2})/)?.[1] || '99:99'
+                    const tb = (b.activity?.description || '').match(/⏰\s*(\d{1,2}:\d{2})/)?.[1] || '99:99'
+                    return ta.localeCompare(tb)
+                  })
                   const dayEvents = monthEvents.filter(ev => ev.date === ds)
-                  const dayNotes = notes.filter(
-                    n => n.status !== 'ARCHIVADO' && n.date === ds
-                  )
-
-                  // Vencidas reales (únicamente si la fecha límite es anterior a hoy y aún no se cumplió)
-                  const realOverdueCount = dayAllExecs.filter(
-                    e => e.dueDate < today && e.status !== 'REALIZADA' && e.status !== 'NO_REALIZADA'
-                  ).length
-
-                  const allDone =
-                    dayAllExecs.length > 0 &&
-                    dayAllExecs.every(e => e.status === 'REALIZADA')
-
-                  const pendingCount = dayAllExecs.filter(
-                    e => e.status !== 'REALIZADA' && e.status !== 'NO_REALIZADA'
-                  ).length
-
-                  const nonDailyPending = dayAllExecs.filter(
-                    e => actMap.get(e.activityId)?.frequency !== 'DIARIA' && e.status !== 'REALIZADA'
-                  )
 
                   return (
                     <div
                       key={day}
-                      className={`cal-cell ${ds === today ? 'now' : ''} ${
-                        ds === selectedCalDate ? 'cal-cell-selected' : ''
-                      } ${isWknd ? 'cal-cell-weekend' : ''}`}
-                      onClick={() => setSelectedCalDate(ds)}
+                      className={`fullcal-cell ${ds === today ? 'is-today' : ''} ${
+                        isWknd ? 'is-weekend' : ''
+                      }`}
+                      onDoubleClick={() => openQuickDrawer({ date: ds })}
                     >
-                      <div className="cell-header">
-                        <span className="cell-num">{day}</span>
-                        <div className="cell-dots-indicator">
-                          {realOverdueCount > 0 && (
-                            <span className="mini-dot dot-overdue" title={`${realOverdueCount} vencida(s) real(es)`}>
-                              !
-                            </span>
-                          )}
-                          {allDone && (
-                            <span className="mini-dot dot-done" title="Todo realizado">
-                              ✓
-                            </span>
-                          )}
-                          {pendingCount > 0 && realOverdueCount === 0 && (
-                            <span className="cell-count-tag" title={`${pendingCount} pendiente(s)`}>
-                              {pendingCount}
-                            </span>
-                          )}
-                        </div>
+                      <div className="fullcal-day-top">
+                        <span className="fullcal-day-num">{day}</span>
+                        <button
+                          type="button"
+                          className="fullcal-day-add"
+                          onClick={e => {
+                            e.stopPropagation()
+                            openQuickDrawer({ date: ds })
+                          }}
+                          title={`Agendar el ${shortDate(ds)}`}
+                          aria-label={`Agendar el ${shortDate(ds)}`}
+                        >
+                          <Plus size={12} />
+                        </button>
                       </div>
 
-                      <div className="cell-notes">
+                      <div className="fullcal-items">
                         {dayEvents.map(ev => (
-                          <div
+                          <button
                             key={ev.id}
-                            className="cal-event-pill"
+                            type="button"
+                            className="fullcal-pill is-event"
+                            onClick={onOpenEvents}
                             title={ev.title || eventTypeLabel(ev.type)}
                           >
-                            ★ {ev.title || eventTypeLabel(ev.type)}
-                          </div>
+                            <span>★ {ev.title || eventTypeLabel(ev.type)}</span>
+                          </button>
                         ))}
-
-                        {realOverdueCount > 0 ? (
-                          <div className="cal-cell-chip chip-overdue" title={`${realOverdueCount} actividad(es) vencida(s)`}>
-                            <span className="chip-dot dot-overdue" />
-                            <span>{realOverdueCount} {realOverdueCount === 1 ? 'vencida' : 'vencidas'}</span>
-                          </div>
-                        ) : allDone ? (
-                          <div className="cal-cell-chip chip-done" title="Todas las actividades realizadas">
-                            <span className="chip-dot dot-done" />
-                            <span>Al día</span>
-                          </div>
-                        ) : nonDailyPending.length > 0 ? (
-                          <>
-                            <div
-                              className="cal-cell-chip chip-pending"
-                              title={actMap.get(nonDailyPending[0].activityId)?.name || nonDailyPending[0].activityName}
+                        {groupedDay.map(g => {
+                          const done = g.items.every(ex => ex.status === 'REALIZADA')
+                          const isPunctual = g.activity?.frequency === 'UNICA'
+                          const timeStr = (g.activity?.description || '').match(/⏰\s*(\d{1,2}:\d{2})/)?.[1]
+                          const targetExec =
+                            g.items.find(ex => ex.status !== 'REALIZADA') || g.items[0]
+                          return (
+                            <button
+                              key={g.activityId}
+                              type="button"
+                              className={`fullcal-pill ${
+                                done ? 'is-done' : isPunctual ? 'is-punctual' : 'is-recurring'
+                              }`}
+                              onClick={() => targetExec && onSelectExecution(targetExec)}
+                              title={`${timeStr ? timeStr + ' · ' : ''}${g.activityName}`}
                             >
-                              <span className="chip-dot dot-pending" />
-                              <span className="chip-text">
-                                {actMap.get(nonDailyPending[0].activityId)?.name || nonDailyPending[0].activityName}
-                              </span>
-                            </div>
-                            {dayAllExecs.length > 1 && (
-                              <small className="cal-more">+{dayAllExecs.length - 1} más</small>
-                            )}
-                          </>
-                        ) : pendingCount > 0 ? (
-                          <div className="cal-cell-chip chip-pending">
-                            <span className="chip-dot dot-pending" />
-                            <span>{pendingCount} {pendingCount === 1 ? 'actividad' : 'actividades'}</span>
-                          </div>
-                        ) : null}
-
-                        {dayNotes.length > 0 && (
-                          <small className="cal-more cal-more-notes">
-                            {dayNotes.length} {dayNotes.length === 1 ? 'nota' : 'notas'}
-                          </small>
-                        )}
+                              {done && <Check size={10} strokeWidth={3} />}
+                              {timeStr && <span className="fullcal-pill-time">{timeStr}</span>}
+                              <span className="fullcal-pill-name">{g.activityName}</span>
+                            </button>
+                          )
+                        })}
                       </div>
                     </div>
                   )
-                })}
-              </div>
+                })
+                const totalCells = blanks.length + dayCells.length
+                const tailCount = totalCells % 7 === 0 ? 0 : 7 - (totalCells % 7)
+                const tails = Array.from({ length: tailCount }, (_, i) => (
+                  <div className="fullcal-cell is-empty" key={'t' + i} />
+                ))
+                return [...blanks, ...dayCells, ...tails]
+              })()}
             </div>
-
-            {/* Panel del día seleccionado */}
-            <SelectedDayPanel
-              selectedDate={selectedCalDate}
-              today={today}
-              currentUser={currentUser}
-              executions={monthExecutions.filter(e => {
-                const act = actMap.get(e.activityId)
-                if (isWeekend(selectedCalDate) && act?.businessDaysOnly && e.status !== 'REALIZADA') {
-                  return false
-                }
-                return (
-                  e.dueDate === selectedCalDate ||
-                  (e.windowStart &&
-                    e.windowStart <= selectedCalDate &&
-                    selectedCalDate <= e.dueDate &&
-                    !act?.flexible)
-                )
-              })}
-              events={monthEvents.filter(ev => ev.date === selectedCalDate)}
-              notes={notes.filter(
-                n => n.status !== 'ARCHIVADO' && n.date === selectedCalDate
-              )}
-              actMap={actMap}
-              onChangeStatus={onChangeStatus}
-              onChangeExecutor={onChangeExecutor}
-              onRescheduleExecution={onRescheduleExecution}
-              onSaveObservation={onSaveObservation}
-              onSelectExecution={onSelectExecution}
-              onSelectNote={onSelectNote}
-              onOpenEvents={onOpenEvents}
-              onOpenNewActivity={onOpenNewActivity}
-              onEditActivity={onEditActivity}
-              onDuplicateActivity={onDuplicateActivity}
-              onTogglePauseActivity={onTogglePauseActivity}
-            />
           </div>
         </div>
       ) : (
@@ -1229,6 +1267,126 @@ export function AgendaSection({
               ))}
             </div>
           )}
+        </div>
+      )}
+
+      {/* PANEL LATERAL RÁPIDO: AGREGAR TAREA / REUNIÓN CON HORA, DÍA, OBSERVACIONES Y ESTADO */}
+      {quickDrawer.open && (
+        <div
+          className="quick-drawer-shade"
+          onClick={e => {
+            if (e.target === e.currentTarget) setQuickDrawer(d => ({ ...d, open: false }))
+          }}
+        >
+          <aside className="quick-drawer" role="dialog" aria-modal="true" aria-label="Nueva tarea o reunión">
+            <div className="quick-drawer-head">
+              <div>
+                <span className="quick-drawer-kicker">Agenda</span>
+                <h3>Nueva tarea o reunión</h3>
+              </div>
+              <button
+                type="button"
+                className="quick-drawer-close"
+                onClick={() => setQuickDrawer(d => ({ ...d, open: false }))}
+                aria-label="Cerrar"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <form className="quick-drawer-form" onSubmit={handleSaveQuickDrawer}>
+              <label className="quick-field">
+                <span>Actividad o reunión</span>
+                <input
+                  type="text"
+                  required
+                  autoFocus
+                  maxLength={180}
+                  value={quickDrawer.name}
+                  onChange={e => setQuickDrawer(d => ({ ...d, name: e.target.value }))}
+                  placeholder="Ej. Reunión con taller, HHEE con Fer…"
+                />
+              </label>
+
+              <div className="quick-field-row">
+                <label className="quick-field">
+                  <span>Día</span>
+                  <input
+                    type="date"
+                    required
+                    value={quickDrawer.date}
+                    onChange={e => setQuickDrawer(d => ({ ...d, date: e.target.value }))}
+                  />
+                </label>
+
+                <label className="quick-field">
+                  <span>Hora (opcional)</span>
+                  <input
+                    type="time"
+                    value={quickDrawer.time}
+                    onChange={e => setQuickDrawer(d => ({ ...d, time: e.target.value }))}
+                  />
+                </label>
+              </div>
+
+              {currentUser === 'RAC' && (
+                <div className="quick-field">
+                  <span>Responsable</span>
+                  <div className="quick-seg-row">
+                    {(
+                      [
+                        ['ANALISTA', 'Analista'],
+                        ['RAC', 'RAC'],
+                        ['AMBOS', 'Ambos']
+                      ] as const
+                    ).map(([val, lbl]) => (
+                      <button
+                        key={val}
+                        type="button"
+                        className={`quick-seg-btn ${quickDrawer.owner === val ? 'active' : ''}`}
+                        onClick={() => setQuickDrawer(d => ({ ...d, owner: val }))}
+                      >
+                        {lbl}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <label className="quick-field">
+                <span>Observaciones</span>
+                <textarea
+                  rows={4}
+                  value={quickDrawer.notes}
+                  onChange={e => setQuickDrawer(d => ({ ...d, notes: e.target.value }))}
+                  placeholder="Notas, temas a tratar, detalles o resultados…"
+                />
+              </label>
+
+              <label className="quick-done-toggle">
+                <input
+                  type="checkbox"
+                  checked={quickDrawer.completed}
+                  onChange={e => setQuickDrawer(d => ({ ...d, completed: e.target.checked }))}
+                />
+                <span>Marcar como finalizada</span>
+              </label>
+
+              <div className="quick-drawer-actions">
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  onClick={() => setQuickDrawer(d => ({ ...d, open: false }))}
+                >
+                  Cancelar
+                </button>
+                <button type="submit" className="btn-agenda-new-compact" style={{ height: 36, padding: '0 18px' }}>
+                  <Check size={14} />
+                  <span>Guardar</span>
+                </button>
+              </div>
+            </form>
+          </aside>
         </div>
       )}
 
@@ -1307,114 +1465,6 @@ function DailyBacklogRow({
           ))}
         </div>
       )}
-    </div>
-  )
-}
-
-function SelectedDayPanel({
-  selectedDate,
-  today,
-  currentUser,
-  executions,
-  events,
-  notes,
-  actMap,
-  onChangeStatus,
-  onChangeExecutor,
-  onRescheduleExecution,
-  onSaveObservation,
-  onSelectExecution,
-  onSelectNote,
-  onOpenEvents,
-  onOpenNewActivity,
-  onEditActivity,
-  onDuplicateActivity,
-  onTogglePauseActivity
-}: {
-  selectedDate: string
-  today: string
-  currentUser: Role
-  executions: Execution[]
-  events: PlannerEvent[]
-  notes: Note[]
-  actMap: Map<string, Activity>
-  onChangeStatus: (ex: Execution, status: ExecStatus, extra?: Partial<Execution>) => void
-  onChangeExecutor: (ex: Execution, executor: Role) => void
-  onRescheduleExecution: (ex: Execution, newDate: string) => void
-  onSaveObservation: (ex: Execution, note: string, evidence?: string) => void
-  onSelectExecution: (ex: Execution) => void
-  onSelectNote: (n: Note) => void
-  onOpenEvents: () => void
-  onOpenNewActivity: (prefill?: Partial<Activity>) => void
-  onEditActivity?: (act: Activity) => void
-  onDuplicateActivity?: (act: Activity) => void
-  onTogglePauseActivity?: (act: Activity) => void
-}) {
-  const groupedExecs = useMemo(
-    () => groupExecutionsByActivity(executions, actMap),
-    [executions, actMap]
-  )
-
-  return (
-    <div className="cal-day-drawer month-side-panel">
-      <div className="exec-group-header">
-        <h2>{longDate(selectedDate)}</h2>
-        <button
-          type="button"
-          className="btn-secondary-sm"
-          onClick={() => onOpenNewActivity({ startDate: selectedDate, frequency: 'UNICA' })}
-        >
-          <Plus size={12} /> Actividad este día
-        </button>
-      </div>
-
-      <div className="month-side-body">
-        {events.map(ev => (
-          <div key={ev.id} className="week-event-banner" onClick={onOpenEvents}>
-            ★ {ev.title || eventTypeLabel(ev.type)} ({BRANCH_LABEL[ev.branch]})
-          </div>
-        ))}
-
-        {groupedExecs.length === 0 && events.length === 0 && notes.length === 0 ? (
-          <p className="week-day-empty">No hay actividades programadas para este día.</p>
-        ) : (
-          <div className="exec-group-list">
-            {groupedExecs.map(group => (
-              <GroupedExecutionCard
-                key={group.key}
-                group={group}
-                today={today}
-                currentUser={currentUser}
-                onChangeStatus={onChangeStatus}
-                onChangeExecutor={onChangeExecutor}
-                onReschedule={onRescheduleExecution}
-                onSaveObservation={onSaveObservation}
-                onSelect={onSelectExecution}
-                onEditActivity={onEditActivity}
-                onDuplicateActivity={onDuplicateActivity}
-                onTogglePauseActivity={onTogglePauseActivity}
-              />
-            ))}
-          </div>
-        )}
-
-        {notes.length > 0 && (
-          <div className="month-day-notes">
-            <span className="detail-section-title">Notas de Pizarra</span>
-            {notes.map(n => (
-              <button
-                type="button"
-                key={n.id}
-                className={`cal-note-pill ${n.color}`}
-                onClick={() => onSelectNote(n)}
-              >
-                <span className="cal-note-dot" />
-                <span className="cal-note-text">{n.text}</span>
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
     </div>
   )
 }

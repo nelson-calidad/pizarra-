@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import {
-  ChevronLeft, ChevronRight, Plus, CalendarClock, Calendar, SlidersHorizontal,
+  ChevronLeft, ChevronRight, Plus, Calendar,
   Check, Ban, ChevronDown, ChevronUp, Edit3, Copy, PauseCircle, PlayCircle,
   Trash2, Sparkles, CheckCircle2, Upload, Search, X, MoreVertical, RotateCcw, Eye
 } from 'lucide-react'
@@ -90,7 +90,6 @@ export function AgendaSection({
   onRestoreActivity,
   onQuickChangeOwner,
   onQuickAddActivity,
-  onQueryChange,
   onOpenEvents,
   onQuickCreateTemplate,
   onImportActivities,
@@ -348,69 +347,28 @@ export function AgendaSection({
           </button>
 
           {!isAnalystMode && (
-            <>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={agendaView === 'month' && !showCatalog}
-                className={`agenda-tab-btn ${agendaView === 'month' && !showCatalog ? 'active' : ''}`}
-                onClick={() => {
-                  setShowCatalog(false)
-                  setAgendaView('month')
-                }}
-              >
-                <span>Mes</span>
-              </button>
-
-              <button
-                type="button"
-                role="tab"
-                aria-selected={agendaView === 'backlog' && !showCatalog}
-                className={`agenda-tab-btn ${agendaView === 'backlog' && !showCatalog ? 'active' : ''}`}
-                onClick={() => {
-                  setShowCatalog(false)
-                  setAgendaView('backlog')
-                }}
-                title="Compromisos de períodos pasados que aún no se registraron"
-              >
-                <span>Anteriores</span>
-                {backlogModel.totalCount > 0 && (
-                  <em className="tab-pill tone-muted" style={{ background: 'var(--color-bg-subtle, #cbd5e1)', color: '#334155' }}>
-                    {backlogModel.totalCount}
-                  </em>
-                )}
-              </button>
-            </>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={showCatalog}
+              className={`agenda-tab-btn ${showCatalog ? 'active' : ''}`}
+              onClick={() => setShowCatalog(true)}
+            >
+              <span>Catálogo</span>
+              <em className="tab-pill tone-muted">{activeActivities.length}</em>
+            </button>
           )}
         </div>
 
-        {/* Filtro por sucursal + Vista Analista (solo para RAC) */}
+        {/* Controles mínimos y limpios */}
         <div className="agenda-filters">
-          {onQueryChange && (
-            <div className="agenda-inline-search">
-              <Search size={13} className="search-icon" />
-              <input
-                type="text"
-                value={query}
-                onChange={e => onQueryChange(e.target.value)}
-                placeholder="Buscar…"
-                aria-label="Buscar actividad"
-              />
-              {query && (
-                <button type="button" onClick={() => onQueryChange('')} title="Limpiar">
-                  <X size={12} />
-                </button>
-              )}
-            </div>
-          )}
-
           {currentUser === 'RAC' && (
             <div className="segmented-control segmented-xs agenda-role-switch" aria-label="Modo de vista">
               <button
                 type="button"
                 className={!previewAsAnalyst ? 'active' : ''}
                 onClick={() => handleToggleAnalystPreview(false)}
-                title="Ver todas las actividades y herramientas del RAC"
+                title="Ver todas las actividades y Catálogo (RAC)"
               >
                 RAC
               </button>
@@ -418,7 +376,7 @@ export function AgendaSection({
                 type="button"
                 className={previewAsAnalyst ? 'active' : ''}
                 onClick={() => handleToggleAnalystPreview(true)}
-                title="Ver y gestionar desde la vista exacta de la Analista"
+                title="Ver y gestionar desde la vista de la Analista"
               >
                 <Eye size={12} style={{ display: 'inline', verticalAlign: 'middle', marginRight: 3 }} />
                 Analista
@@ -449,53 +407,10 @@ export function AgendaSection({
               Salta
             </button>
           </div>
-
-          {!isAnalystMode && (
-            <>
-              <button
-                type="button"
-                className="btn-discreet"
-                onClick={() => setImportOpen(true)}
-                title="Importar catálogo de actividades desde archivo JSON"
-              >
-                <Upload size={13} />
-              </button>
-
-              <button
-                type="button"
-                className="btn-discreet"
-                onClick={onOpenEvents}
-                title="Registrar fecha confirmada de PCGC, cierre de indicadores, auditoría o visita"
-              >
-                <CalendarClock size={13} />
-                <span>Eventos</span>
-              </button>
-
-              <button
-                type="button"
-                className={`btn-discreet ${showCatalog ? 'active' : ''}`}
-                onClick={() => setShowCatalog(s => !s)}
-                title="Administrar catálogo de actividades recurrentes"
-              >
-                <SlidersHorizontal size={13} />
-                <span>Catálogo</span>
-              </button>
-
-              <button
-                type="button"
-                className="btn-agenda-new-compact"
-                onClick={() => onOpenNewActivity()}
-                title="Nueva actividad programada"
-              >
-                <Plus size={14} strokeWidth={2.4} />
-                <span>Nueva</span>
-              </button>
-            </>
-          )}
         </div>
       </div>
 
-      {/* PANEL DISCRETO DE CATÁLOGO DE REGLAS */}
+      {/* PANEL DE CATÁLOGO DE ACTIVIDADES */}
       {showCatalog ? (
         <CatalogView
           activities={activities}
@@ -505,6 +420,7 @@ export function AgendaSection({
           onTogglePauseActivity={onTogglePauseActivity}
           onDeleteActivity={onDeleteActivity}
           onRestoreActivity={onRestoreActivity}
+          onQuickChangeOwner={onQuickChangeOwner}
           onQuickCreateTemplate={onQuickCreateTemplate}
           onOpenImport={() => setImportOpen(true)}
           onClose={() => setShowCatalog(false)}
@@ -1613,6 +1529,7 @@ function CatalogView({
   onTogglePauseActivity,
   onDeleteActivity,
   onRestoreActivity,
+  onQuickChangeOwner,
   onQuickCreateTemplate,
   onOpenImport,
   onClose
@@ -1624,6 +1541,7 @@ function CatalogView({
   onTogglePauseActivity: (act: Activity) => void
   onDeleteActivity: (act: Activity) => void
   onRestoreActivity?: (act: Activity) => void
+  onQuickChangeOwner?: (act: Activity, target: 'RAC' | 'ANALISTA' | 'AMBOS') => void
   onQuickCreateTemplate: (tpl: ActivityTemplate) => void
   onOpenImport: () => void
   onClose: () => void
@@ -1905,7 +1823,39 @@ function CatalogView({
                               <span>Restaurar</span>
                             </button>
                           ) : (
-                            <div className="catalog-menu-container">
+                            <>
+                              {onQuickChangeOwner && (
+                                <div className="catalog-owner-switch" role="group" aria-label="Responsable">
+                                  {(
+                                    [
+                                      ['ANALISTA', 'Analista'],
+                                      ['RAC', 'RAC'],
+                                      ['AMBOS', 'Ambos']
+                                    ] as const
+                                  ).map(([val, lbl]) => {
+                                    const cur: 'RAC' | 'ANALISTA' | 'AMBOS' =
+                                      act.completionMode === 'CONJUNTA' ||
+                                      act.completionMode === 'AMBOS_INDIVIDUAL'
+                                        ? 'AMBOS'
+                                        : act.responsible === 'RAC'
+                                        ? 'RAC'
+                                        : 'ANALISTA'
+                                    return (
+                                      <button
+                                        key={val}
+                                        type="button"
+                                        className={`catalog-owner-btn owner-${val.toLowerCase()} ${
+                                          cur === val ? 'is-active' : ''
+                                        }`}
+                                        onClick={() => onQuickChangeOwner(act, val)}
+                                      >
+                                        {lbl}
+                                      </button>
+                                    )
+                                  })}
+                                </div>
+                              )}
+                              <div className="catalog-menu-container">
                               <button
                                 type="button"
                                 className="btn-catalog-more"
@@ -1996,6 +1946,7 @@ function CatalogView({
                                 </>
                               )}
                             </div>
+                            </>
                           )}
                         </div>
                       </div>

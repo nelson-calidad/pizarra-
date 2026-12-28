@@ -1364,6 +1364,47 @@ export function AgendaSection({
                 </label>
               </div>
 
+              <div className="quick-field">
+                <span>Sucursal (opcional · elegí una o ambas)</span>
+                <div className="quick-seg-row">
+                  {(() => {
+                    const hasJujuy = quickDrawer.branch === 'JUJUY' || quickDrawer.branch === 'AMBAS'
+                    const hasSalta = quickDrawer.branch === 'SALTA' || quickDrawer.branch === 'AMBAS'
+                    const toggleBranch = (target: 'JUJUY' | 'SALTA') => {
+                      const nextJ = target === 'JUJUY' ? !hasJujuy : hasJujuy
+                      const nextS = target === 'SALTA' ? !hasSalta : hasSalta
+                      const nextBranch: BranchScope =
+                        nextJ && nextS
+                          ? 'AMBAS'
+                          : nextJ
+                          ? 'JUJUY'
+                          : nextS
+                          ? 'SALTA'
+                          : 'GENERAL'
+                      setQuickDrawer(d => ({ ...d, branch: nextBranch }))
+                    }
+                    return (
+                      <>
+                        <button
+                          type="button"
+                          className={`quick-seg-btn ${hasJujuy ? 'active' : ''}`}
+                          onClick={() => toggleBranch('JUJUY')}
+                        >
+                          {hasJujuy ? '✓ Jujuy' : 'Jujuy'}
+                        </button>
+                        <button
+                          type="button"
+                          className={`quick-seg-btn ${hasSalta ? 'active' : ''}`}
+                          onClick={() => toggleBranch('SALTA')}
+                        >
+                          {hasSalta ? '✓ Salta' : 'Salta'}
+                        </button>
+                      </>
+                    )
+                  })()}
+                </div>
+              </div>
+
               {currentUser === 'RAC' && (
                 <div className="quick-field">
                   <span>Responsable</span>

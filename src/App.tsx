@@ -759,9 +759,9 @@ export default function App() {
     enqueue('upsertActivity', created.id, activityToSheet(created))
 
     if (data.completed || cleanNotes) {
-      const baseExec = buildExecutions([created], [], events, data.date, data.date, now)[0]
-      if (baseExec) {
-        const exec: Execution = {
+      const baseExecs = buildExecutions([created], [], events, data.date, data.date, now)
+      if (baseExecs.length) {
+        const createdExecs: Execution[] = baseExecs.map(baseExec => ({
           ...baseExec,
           status: data.completed ? 'REALIZADA' : 'PENDIENTE',
           note: cleanNotes || undefined,
@@ -769,9 +769,9 @@ export default function App() {
           completedBy: data.completed ? currentUser : undefined,
           virtual: false,
           updatedAt: now
-        }
-        setExecutions(curr => [...curr, exec])
-        enqueue('upsertExecution', exec.id, executionToSheet(exec))
+        }))
+        setExecutions(curr => [...curr, ...createdExecs])
+        createdExecs.forEach(exec => enqueue('upsertExecution', exec.id, executionToSheet(exec)))
       }
     }
   }

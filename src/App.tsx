@@ -1190,39 +1190,7 @@ export default function App() {
               })}
             </div>
           </div>
-        ) : (
-          <div className="sidebar-section" hidden={section !== 'agenda'}>
-            <div className="sidebar-section-header">
-              <span className="sidebar-section-title">SUCURSAL</span>
-            </div>
-            <div className="workspace-tabs-list">
-              <button
-                type="button"
-                className={`workspace-tab-item ${branchFilter === 'TODAS' ? 'active' : ''}`}
-                onClick={() => setBranchFilter('TODAS')}
-              >
-                <span className="cat-dot" style={{ background: '#6366f1' }} />
-                <span className="workspace-tab-name">Todas</span>
-              </button>
-              <button
-                type="button"
-                className={`workspace-tab-item ${branchFilter === 'JUJUY' ? 'active' : ''}`}
-                onClick={() => setBranchFilter(b => (b === 'JUJUY' ? 'TODAS' : 'JUJUY'))}
-              >
-                <span className="cat-dot" style={{ background: '#0284c7' }} />
-                <span className="workspace-tab-name">Jujuy</span>
-              </button>
-              <button
-                type="button"
-                className={`workspace-tab-item ${branchFilter === 'SALTA' ? 'active' : ''}`}
-                onClick={() => setBranchFilter(b => (b === 'SALTA' ? 'TODAS' : 'SALTA'))}
-              >
-                <span className="cat-dot" style={{ background: '#ea580c' }} />
-                <span className="workspace-tab-name">Salta</span>
-              </button>
-            </div>
-          </div>
-        )}
+        ) : null}
 
         <footer className="sidebar-footer">
           <div className="sidebar-user-pill" title={`Sesión activa: ${ROLE_LABEL[currentUser]}`}>

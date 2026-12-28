@@ -105,7 +105,6 @@ export function AgendaSection({
   const [showWeekList, setShowWeekList] = useState(false)
   const [quickText, setQuickText] = useState('')
   const [quickOwner, setQuickOwner] = useState<Role>('ANALISTA')
-  const [quickBranch, setQuickBranch] = useState<BranchScope>('GENERAL')
   const [cardOrder, setCardOrder] = useState<string[]>(() => {
     try {
       const raw = localStorage.getItem('agenda-today-card-order')
@@ -490,19 +489,6 @@ export function AgendaSection({
                 </label>
               </div>
               <h1 className="today-title">{longDate(selectedDay)}</h1>
-              <p className="today-sub">
-                {pendingFulfillmentsToday === 0
-                  ? 'Todo al día.'
-                  : `${pendingFulfillmentsToday} ${
-                      pendingFulfillmentsToday === 1
-                        ? 'cumplimiento pendiente'
-                        : 'cumplimientos pendientes'
-                    }`}
-                {todayModel.completedToday.length > 0 &&
-                  ` · ${todayModel.completedToday.length} realizado${
-                    todayModel.completedToday.length === 1 ? '' : 's'
-                  }`}
-              </p>
             </div>
           </div>
 
@@ -519,7 +505,7 @@ export function AgendaSection({
             </div>
           )}
 
-          {/* Entrada rápida minimalista para que RAC (o Analista) anote tareas del día */}
+          {/* Entrada rápida en 1 paso: escribir + Enter */}
           {onQuickAddActivity && (
             <form
               className="agenda-quick-add"
@@ -531,12 +517,15 @@ export function AgendaSection({
                   name: clean,
                   date: selectedDay,
                   responsible: isAnalystMode ? 'ANALISTA' : quickOwner,
-                  branch: quickBranch
+                  branch:
+                    branchFilter === 'JUJUY' || branchFilter === 'SALTA'
+                      ? branchFilter
+                      : 'GENERAL'
                 })
                 setQuickText('')
               }}
             >
-              <Plus size={15} className="agenda-quick-plus" />
+              <Plus size={16} className="agenda-quick-plus" />
               <input
                 type="text"
                 className="agenda-quick-input"
@@ -565,18 +554,6 @@ export function AgendaSection({
                   {quickOwner === 'ANALISTA' ? 'Analista' : 'RAC'}
                 </button>
               )}
-              <select
-                className="agenda-quick-select"
-                value={quickBranch}
-                onChange={e => setQuickBranch(e.target.value as BranchScope)}
-                aria-label="Sucursal"
-                title="Sucursal"
-              >
-                <option value="GENERAL">General</option>
-                <option value="AMBAS">Jujuy y Salta</option>
-                <option value="JUJUY">Jujuy</option>
-                <option value="SALTA">Salta</option>
-              </select>
               <button
                 type="submit"
                 className="agenda-quick-submit"
@@ -587,47 +564,69 @@ export function AgendaSection({
             </form>
           )}
 
-          {/* Actividades para el día seleccionado (listado minimalista plegable) */}
-          <div
-            className={`exec-group exec-group-today agenda-mini-section ${
-              dropZone === 'today' ? 'is-drop-zone-active' : ''
-            }`}
-            onDragOver={e => {
-              e.preventDefault()
-              if (dragItem && dropZone !== 'today') setDropZone('today')
-            }}
-            onDragLeave={e => {
-              if (!e.currentTarget.contains(e.relatedTarget as Node)) {
-                setDropZone(z => (z === 'today' ? null : z))
-              }
-            }}
-            onDrop={e => {
-              e.preventDefault()
-              handleDropToZone('today')
-            }}
-          >
-            <button
-              type="button"
-              className="agenda-mini-sec-head"
-              onClick={() => setShowTodayList(v => !v)}
-              aria-expanded={showTodayList}
-            >
-              <span className="agenda-mini-sec-left">
-                {showTodayList ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-                <span>
-                  {selectedDay === today
-                    ? 'Para hoy'
-                    : selectedDay === addDays(today, 1)
-                    ? 'Para mañana'
-                    : selectedDay === addDays(today, -1)
-                    ? 'Ayer'
-                    : `Para el ${shortDate(selectedDay)}`}
-                </span>
-              </span>
-              <span className="agenda-mini-sec-count">
-                {pendingFulfillmentsToday} {pendingFulfillmentsToday === 1 ? 'pendiente' : 'pendientes'}
-              </span>
-            </button>
+          {/* Actividades para el día seleccionado (protagonista con barra de progreso) */}
+          {(() => {
+            const totalDayFulfillments =
+              pendingFulfillmentsToday + todayModel.completedToday.length
+            const doneDayFulfillments = todayModel.completedToday.length
+            const pct =
+              totalDayFulfillments > 0
+                ? Math.round((doneDayFulfillments / totalDayFulfillments) * 100)
+                : 0
+            const allDoneDay = totalDayFulfillments > 0 && pendingFulfillmentsToday === 0
+            return (
+              <div
+                className={`exec-group exec-group-today agenda-mini-section ${
+                  dropZone === 'today' ? 'is-drop-zone-active' : ''
+                }`}
+                onDragOver={e => {
+                  e.preventDefault()
+                  if (dragItem && dropZone !== 'today') setDropZone('today')
+                }}
+                onDragLeave={e => {
+                  if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+                    setDropZone(z => (z === 'today' ? null : z))
+                  }
+                }}
+                onDrop={e => {
+                  e.preventDefault()
+                  handleDropToZone('today')
+                }}
+              >
+                <button
+                  type="button"
+                  className="agenda-mini-sec-head agenda-today-hero-head"
+                  onClick={() => setShowTodayList(v => !v)}
+                  aria-expanded={showTodayList}
+                >
+                  <span className="agenda-mini-sec-left">
+                    {showTodayList ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
+                    <span className="agenda-today-hero-label">
+                      {selectedDay === today
+                        ? 'Para hoy'
+                        : selectedDay === addDays(today, 1)
+                        ? 'Para mañana'
+                        : selectedDay === addDays(today, -1)
+                        ? 'Ayer'
+                        : `Para el ${shortDate(selectedDay)}`}
+                    </span>
+                  </span>
+                  {totalDayFulfillments > 0 && (
+                    <span className="today-progress-wrap">
+                      <span className={`today-progress-text ${allDoneDay ? 'is-complete' : ''}`}>
+                        {allDoneDay
+                          ? '¡Día completado!'
+                          : `${doneDayFulfillments} de ${totalDayFulfillments} hechas`}
+                      </span>
+                      <span className="today-progress-track" aria-hidden="true">
+                        <span
+                          className={`today-progress-fill ${allDoneDay ? 'is-complete' : ''}`}
+                          style={{ width: `${pct}%` }}
+                        />
+                      </span>
+                    </span>
+                  )}
+                </button>
             {showTodayList && (
               todayModel.todayTasks.length === 0 ? (
                 <div className="agenda-mini-empty">
@@ -689,7 +688,9 @@ export function AgendaSection({
                 </div>
               )
             )}
-          </div>
+              </div>
+            )
+          })()}
 
           {/* 3. Apartado secundario plegable: En esta semana (oculto por defecto para no agobiar) */}
           {(weekUpcomingGroups.length > 0 || dragItem?.zone === 'today') && (

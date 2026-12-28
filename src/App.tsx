@@ -1024,20 +1024,8 @@ export default function App() {
     () =>
       memberNotes
         .filter(n =>
-          boardFilter === 'Pendientes'
-            ? n.status === 'PENDIENTE'
-            : boardFilter === 'Hoy'
-            ? n.status === 'PENDIENTE' && n.date === today
-            : boardFilter === 'Vencidos'
-            ? isNoteOverdue(n, today)
-            : boardFilter === 'Fijadas'
-            ? n.pinned && n.status === 'PENDIENTE'
-            : boardFilter === 'Hechos'
-            ? n.status === 'HECHO'
-            : boardFilter === 'Archivados'
-            ? n.status === 'ARCHIVADO'
-            : boardFilter === 'Todos'
-            ? n.status !== 'ARCHIVADO'
+          boardFilter === 'Historial' || boardFilter === 'Hechos' || boardFilter === 'Archivados'
+            ? n.status === 'HECHO' || n.status === 'ARCHIVADO'
             : n.status === 'PENDIENTE'
         )
         .filter(
@@ -1047,7 +1035,7 @@ export default function App() {
               .toLowerCase()
               .includes(query.toLowerCase())
         ),
-    [memberNotes, boardFilter, query, today]
+    [memberNotes, boardFilter, query]
   )
 
   // Ejecución seleccionada y su historial
@@ -1337,6 +1325,7 @@ export default function App() {
               allMemberNotes={memberNotes}
               archivedCount={boardNotes.filter(n => n.status === 'ARCHIVADO').length}
               today={today}
+              currentUser={currentUser}
               filter={boardFilter}
               setFilter={setBoardFilter}
               counts={[
@@ -1345,7 +1334,7 @@ export default function App() {
                 pendingNotes.filter(n => n.date === today).length,
                 pendingNotes.filter(n => isNoteOverdue(n, today)).length,
                 memberNotes.filter(n => n.pinned && n.status !== 'ARCHIVADO').length,
-                memberNotes.filter(n => n.status === 'HECHO').length
+                memberNotes.filter(n => n.status === 'HECHO' || n.status === 'ARCHIVADO').length
               ]}
               query={query}
               setQuery={setQuery}
@@ -1409,6 +1398,7 @@ export default function App() {
         <NoteComposer
           today={today}
           tomorrow={tomorrow}
+          currentUser={currentUser}
           close={() => setNoteComposer(false)}
           create={createNote}
           people={visiblePeople}
@@ -1481,6 +1471,7 @@ export default function App() {
         <NoteDetail
           key={selectedNote.id}
           note={notes.find(n => n.id === selectedNote.id) || selectedNote}
+          currentUser={currentUser}
           update={updateNote}
           removeNote={removeNote}
           archiveNote={archiveNote}
@@ -1548,6 +1539,7 @@ export default function App() {
 function NoteComposer({
   today,
   tomorrow,
+  currentUser,
   close,
   create,
   people,
@@ -1556,6 +1548,7 @@ function NoteComposer({
 }: {
   today: string
   tomorrow: string
+  currentUser: Role
   close: () => void
   create: (text: string, date?: string, assignee?: string) => void
   people: string[]
@@ -1564,7 +1557,7 @@ function NoteComposer({
 }) {
   const [text, setText] = useState('')
   const [date, setDate] = useState<string | undefined>()
-  const [assignee, setAssignee] = useState<string>(defaultAssignee || '')
+  const [assignee, setAssignee] = useState<string>(defaultAssignee || (currentUser === 'ANALISTA' ? 'Analista' : ''))
   const [newPersonInput, setNewPersonInput] = useState('')
   const [showAddPerson, setShowAddPerson] = useState(false)
 
@@ -1574,7 +1567,8 @@ function NoteComposer({
         className="composer-modal"
         onSubmit={e => {
           e.preventDefault()
-          create(text, date, assignee || undefined)
+          const target = currentUser === 'ANALISTA' ? (defaultAssignee || 'Analista') : assignee || undefined
+          create(text, date, target)
         }}
       >
         <button type="button" className="modal-close-btn" onClick={close} title="Cerrar">
@@ -1589,6 +1583,7 @@ function NoteComposer({
           placeholder="¿Qué querés anotar o recordar?"
         />
 
+        {currentUser === 'RAC' && (
         <div className="composer-assignee-row">
           <span className="composer-label">
             <User size={13} strokeWidth={2} /> Para:
@@ -1656,6 +1651,7 @@ function NoteComposer({
             )}
           </div>
         </div>
+        )}
 
         <div className="composer-bottom">
           <div className="quick-dates">

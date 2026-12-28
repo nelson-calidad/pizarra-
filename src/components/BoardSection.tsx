@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   LayoutGrid, List, RefreshCw, Pin, RotateCcw, Check, X, AlertCircle, Trash2, Edit3, Archive,
-  User, Users, Copy, Focus, ArrowUpRight, History, CalendarClock, Plus, Search, Lock
+  User, Users, Copy, ArrowUpRight, CalendarClock, Plus, Search, Lock
 } from 'lucide-react'
-import type { Note, ChecklistItem, ActivityEntry } from '../types'
+import type { Note, ChecklistItem, ActivityEntry, Role } from '../types'
 import { enqueue, fetchActivity, fetchChecklist, toSheet } from '../services/sheetsApi'
 import { addDays } from '../lib/dates'
 
@@ -30,6 +30,7 @@ type BoardProps = {
   allMemberNotes: Note[]
   archivedCount: number
   today: string
+  currentUser: Role
   filter: string
   setFilter: (f: string) => void
   counts: number[]
@@ -47,10 +48,12 @@ type BoardProps = {
   onNewNote?: () => void
 }
 
+const PRIO_ORDER: Record<string, number> = { URGENTE: 0, ALTA: 1, NORMAL: 2, BAJA: 3 }
+
 export function BoardSection({
   notes,
-  archivedCount,
   today,
+  currentUser,
   filter,
   setFilter,
   counts,
@@ -63,12 +66,12 @@ export function BoardSection({
   people,
   activeMember,
   setActiveMember,
-  onReorganize,
   onRefresh,
   onNewNote
 }: BoardProps) {
+  const isHistoryFilter = filter === 'Historial' || filter === 'Hechos' || filter === 'Archivados'
   const [viewMode, setViewMode] = useState<'board' | 'list'>(() => {
-    if (filter === 'Hechos' || filter === 'Archivados' || filter === 'Todos') return 'list'
+    if (isHistoryFilter) return 'list'
     try {
       const saved = localStorage.getItem('pizarra-view-mode')
       return saved === 'list' || saved === 'board' ? saved : 'board'
@@ -77,12 +80,12 @@ export function BoardSection({
     }
   })
 
-  // Al seleccionar Hechos, Archivados o Todos, cambiar automáticamente a vista de listado
   useEffect(() => {
-    if (filter === 'Hechos' || filter === 'Archivados' || filter === 'Todos') {
+    if (isHistoryFilter) {
       setViewMode('list')
     }
-  }, [filter])
+  }, [isHistoryFilter])
+
   const [isRefreshing, setIsRefreshing] = useState(false)
   const handleRefresh = async () => {
     if (!onRefresh || isRefreshing) return
@@ -93,112 +96,58 @@ export function BoardSection({
       setTimeout(() => setIsRefreshing(false), 500)
     }
   }
-  const [scale, setScale] = useState(() => {
-    const saved = Number(localStorage.getItem('pizarra-zoom'))
-    return Number.isFinite(saved) && saved >= 0.7 && saved <= 1.4 ? saved : 1
-  })
-  const [pan, setPan] = useState<{ x: number; y: number }>(() => {
-    try {
-      const saved = JSON.parse(localStorage.getItem('pizarra-pan') || '{}')
-      return Number.isFinite(saved.x) && Number.isFinite(saved.y) ? saved : { x: 0, y: 0 }
-    } catch { return { x: 0, y: 0 } }
-  })
-  const [isPanning, setIsPanning] = useState(false)
-  const [showActivityLog, setShowActivityLog] = useState(false)
-  const panStart = useRef<{ x: number; y: number; panX: number; panY: number } | null>(null)
-  const containerRef = useRef<HTMLDivElement>(null)
-  const boardRef = useRef<HTMLDivElement>(null)
 
-  useEffect(() => { localStorage.setItem('pizarra-zoom', String(scale)) }, [scale])
-  useEffect(() => { localStorage.setItem('pizarra-pan', JSON.stringify(pan)) }, [pan])
+  const [noteOrder, setNoteOrder] = useState<string[]>(() => {
+    try {
+      const raw = localStorage.getItem('pizarra-note-order')
+      const parsed = raw ? JSON.parse(raw) : []
+      return Array.isArray(parsed) ? parsed : []
+    } catch {
+      return []
+    }
+  })
+  const [draggedId, setDraggedId] = useState<string | null>(null)
+  const [dropTargetId, setDropTargetId] = useState<string | null>(null)
+
+  const saveOrder = (next: string[]) => {
+    setNoteOrder(next)
+    try { localStorage.setItem('pizarra-note-order', JSON.stringify(next)) } catch {}
+  }
 
   const filterList = [
     { key: 'Pendientes', count: counts[1] },
-    { key: 'Hoy', count: counts[2] },
-    { key: 'Vencidos', count: counts[3] },
-    { key: 'Fijadas', count: counts[4] },
-    { key: 'Todos', count: counts[0] },
-    { key: 'Hechos', count: counts[5] },
-    { key: 'Archivados', count: archivedCount }
+    { key: 'Historial', count: counts[5] }
   ]
 
-  const handleWheel = (e: React.WheelEvent) => {
-    if (e.ctrlKey || e.metaKey || e.altKey) {
-      e.preventDefault()
-      const delta = e.deltaY < 0 ? 0.05 : -0.05
-      setScale(s => Math.min(1.4, Math.max(0.7, Number((s + delta).toFixed(2)))))
-    } else {
-      setPan(p => ({
-        x: Math.max(-1200, Math.min(1200, p.x - e.deltaX)),
-        y: Math.max(-1000, Math.min(1000, p.y - e.deltaY))
-      }))
-    }
-  }
-
-  const handlePointerDown = (e: React.PointerEvent) => {
-    if ((e.target as HTMLElement).closest('.card, button, select, input, textarea, .toolbar')) return
-    panStart.current = { x: e.clientX, y: e.clientY, panX: pan.x, panY: pan.y }
-    setIsPanning(true)
-    ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
-  }
-
-  const handlePointerMove = (e: React.PointerEvent) => {
-    if (!panStart.current || !isPanning) return
-    const dx = e.clientX - panStart.current.x
-    const dy = e.clientY - panStart.current.y
-    setPan({
-      x: Math.max(-1400, Math.min(1400, panStart.current.panX + dx)),
-      y: Math.max(-1200, Math.min(1200, panStart.current.panY + dy))
+  // Orden prolijo: fijadas primero, luego orden manual del usuario (si existe), o prioridad + fecha.
+  // Al renderizarse en CSS Grid, NUNCA se solapan ni se desarman.
+  const orderedBoardNotes = useMemo(() => {
+    const rank = new Map(noteOrder.map((id, i) => [id, i]))
+    return [...notes].sort((a, b) => {
+      if (a.pinned !== b.pinned) return a.pinned ? -1 : 1
+      const ra = rank.has(a.id) ? rank.get(a.id)! : 99999
+      const rb = rank.has(b.id) ? rank.get(b.id)! : 99999
+      if (ra !== rb) return ra - rb
+      const pa = PRIO_ORDER[(a.priority || 'NORMAL').toUpperCase()] ?? 2
+      const pb = PRIO_ORDER[(b.priority || 'NORMAL').toUpperCase()] ?? 2
+      if (pa !== pb) return pa - pb
+      if (a.date && b.date) return a.date.localeCompare(b.date)
+      if (a.date) return -1
+      if (b.date) return 1
+      return (b.createdAt || '').localeCompare(a.createdAt || '')
     })
-  }
+  }, [notes, noteOrder])
 
-  const handlePointerUp = () => {
-    panStart.current = null
-    setIsPanning(false)
-  }
-
-  // En vista tablero: si hay notas en la misma coordenada exacta (como suele pasar en historial),
-  // se distribuyen en una cuadrícula virtual de 3 columnas para que NUNCA queden encimadas.
-  const displayNotes = useMemo(() => {
-    if (viewMode === 'list') return notes
-    const occupiedSlots = new Set<string>()
-    return notes.map(n => {
-      let x = n.x ?? 20
-      let y = n.y ?? 20
-      const slotKey = `${Math.round(x / 55)}_${Math.round(y / 55)}`
-      if (occupiedSlots.has(slotKey)) {
-        for (let s = 0; s < 500; s++) {
-          const candX = 20 + (s % 3) * 300
-          const candY = 20 + Math.floor(s / 3) * 190
-          const candKey = `${Math.round(candX / 55)}_${Math.round(candY / 55)}`
-          if (!occupiedSlots.has(candKey)) {
-            x = candX
-            y = candY
-            occupiedSlots.add(candKey)
-            return { ...n, x, y }
-          }
-        }
-      }
-      occupiedSlots.add(slotKey)
-      return { ...n, x, y }
-    })
-  }, [notes, viewMode])
-
-  const centerTasks = () => {
-    setScale(1)
-    if (notes.length === 0) {
-      setPan({ x: 0, y: 0 })
-      return
-    }
-    const avgX = notes.reduce((acc: number, n: Note) => acc + (n.x || 120), 0) / notes.length
-    const avgY = notes.reduce((acc: number, n: Note) => acc + (n.y || 120), 0) / notes.length
-    const rect = containerRef.current?.getBoundingClientRect()
-    const targetW = rect ? rect.width : 900
-    const targetH = rect ? rect.height : 600
-    setPan({
-      x: Math.round(targetW / 2 - avgX - 130),
-      y: Math.round(targetH / 2 - avgY - 80)
-    })
+  const handleReorderNotes = (fromId: string, toId: string) => {
+    if (!fromId || !toId || fromId === toId) return
+    const ids = orderedBoardNotes.map(n => n.id)
+    const fromIdx = ids.indexOf(fromId)
+    const toIdx = ids.indexOf(toId)
+    if (fromIdx < 0 || toIdx < 0) return
+    const next = [...ids]
+    const [moved] = next.splice(fromIdx, 1)
+    next.splice(toIdx, 0, moved)
+    saveOrder(next)
   }
 
   return (
@@ -235,34 +184,28 @@ export function BoardSection({
           <div className="filter-chips">
             {filterList.map(item => (
               <button
-                className={`filter-chip ${filter === item.key && !showActivityLog ? 'chosen' : ''}`}
+                className={`filter-chip ${
+                  (item.key === 'Historial' ? isHistoryFilter : !isHistoryFilter) ? 'chosen' : ''
+                }`}
                 onClick={() => {
-                  setShowActivityLog(false)
                   setFilter(item.key)
+                  if (item.key === 'Pendientes') {
+                    try {
+                      const saved = localStorage.getItem('pizarra-view-mode')
+                      setViewMode(saved === 'list' ? 'list' : 'board')
+                    } catch {
+                      setViewMode('board')
+                    }
+                  }
                 }}
                 key={item.key}
               >
                 <span>{item.key}</span>
                 {typeof item.count === 'number' && item.count > 0 && (
-                  <span
-                    className={`chip-badge ${
-                      item.key === 'Vencidos' && item.count > 0 ? 'badge-danger' : ''
-                    }`}
-                  >
-                    {item.count}
-                  </span>
+                  <span className="chip-badge">{item.count}</span>
                 )}
               </button>
             ))}
-            <button
-              type="button"
-              className={`filter-chip ${showActivityLog ? 'chosen' : ''}`}
-              onClick={() => setShowActivityLog(s => !s)}
-              title="Ver historial de movimientos de notas"
-            >
-              <History size={12} />
-              <span>Historial</span>
-            </button>
           </div>
         </div>
 
@@ -282,6 +225,19 @@ export function BoardSection({
               </button>
             )}
           </div>
+
+          {onRefresh && (
+            <button
+              type="button"
+              className="btn-board-icon-refresh"
+              onClick={handleRefresh}
+              disabled={isRefreshing}
+              title="Actualizar desde Google Sheets"
+              aria-label="Actualizar notas"
+            >
+              <RefreshCw size={14} strokeWidth={2} className={isRefreshing ? 'spin' : ''} />
+            </button>
+          )}
 
           <div className="segmented-control segmented-sm">
             <button
@@ -324,13 +280,12 @@ export function BoardSection({
         </div>
       </div>
 
-      {showActivityLog ? (
-        <BoardActivityLog />
-      ) : viewMode === 'list' ? (
+      {viewMode === 'list' ? (
         <BoardListView
           notes={notes}
           filter={filter}
           today={today}
+          currentUser={currentUser}
           update={update}
           removeNote={removeNote}
           select={select}
@@ -341,124 +296,70 @@ export function BoardSection({
           isRefreshing={isRefreshing}
         />
       ) : (
-        <div
-          className={`board-wrapper ${isPanning ? 'is-panning' : ''}`}
-          ref={containerRef}
-          onWheel={handleWheel}
-          onPointerDown={handlePointerDown}
-          onPointerMove={handlePointerMove}
-          onPointerUp={handlePointerUp}
-        >
-          <div className="canvas-zoom-control">
-            <button
-              className="zoom-btn"
-              onClick={() => setScale(s => Math.max(0.7, Number((s - 0.1).toFixed(2))))}
-              title="Alejar (Ctrl + Rueda abajo)"
-            >
-              −
-            </button>
-            <button
-              className="zoom-value"
-              onClick={() => {
-                setScale(1)
-                setPan({ x: 0, y: 0 })
-              }}
-              title="Restablecer tamaño normal (100%)"
-            >
-              {Math.round(scale * 100)}%
-            </button>
-            <button
-              className="zoom-btn"
-              onClick={() => setScale(s => Math.min(1.4, Number((s + 0.1).toFixed(2))))}
-              title="Acercar (Ctrl + Rueda arriba)"
-            >
-              +
-            </button>
-            <button
-              className="zoom-btn-center"
-              onClick={centerTasks}
-              title="Centrar y ver todas las notas"
-            >
-              <Focus size={13} strokeWidth={2.2} />
-              <span>Centrar</span>
-            </button>
-            {onReorganize && (
-              <button
-                className="zoom-btn-center"
-                onClick={onReorganize}
-                title="Acomodar notas ordenadas en cuadrícula limpia"
-              >
-                <LayoutGrid size={13} strokeWidth={2.2} />
-                <span>Acomodar</span>
-              </button>
-            )}
-            {onRefresh && (
-              <button
-                className="zoom-btn-center"
-                onClick={handleRefresh}
-                title="Sincronizar y recargar notas desde Google Sheets"
-                disabled={isRefreshing}
-              >
-                <RefreshCw size={13} strokeWidth={2.2} className={isRefreshing ? "spin" : "" } />
-                <span>{isRefreshing ? "Actualizando…" : "Actualizar"}</span>
-              </button>
-            )}
-          </div>
-
-          <div
-            ref={boardRef}
-            className="board-canvas"
-            style={{
-              transform: `translate(${pan.x}px, ${pan.y}px) scale(${scale})`,
-              transformOrigin: '0 0',
-              transition: isPanning ? 'none' : 'transform 120ms ease-out'
-            }}
-          >
-            {displayNotes.length ? (
-              displayNotes.map((n: Note) => (
+        <div className="board-grid-scroll">
+          {orderedBoardNotes.length ? (
+            <div className="board-sticky-grid">
+              {orderedBoardNotes.map((n: Note) => (
                 <NoteCard
                   note={n}
                   today={today}
+                  currentUser={currentUser}
                   update={update}
                   removeNote={removeNote}
                   select={select}
                   onConvertToActivity={onConvertToActivity}
                   people={people}
-                  scale={scale}
+                  isDragging={draggedId === n.id}
+                  isDropTarget={dropTargetId === n.id && draggedId !== n.id}
+                  onDragStart={() => setDraggedId(n.id)}
+                  onDragEnd={() => {
+                    setDraggedId(null)
+                    setDropTargetId(null)
+                  }}
+                  onDragOver={e => {
+                    e.preventDefault()
+                    if (draggedId && draggedId !== n.id) setDropTargetId(n.id)
+                  }}
+                  onDrop={e => {
+                    e.preventDefault()
+                    if (draggedId && draggedId !== n.id) {
+                      handleReorderNotes(draggedId, n.id)
+                    }
+                    setDraggedId(null)
+                    setDropTargetId(null)
+                  }}
                   key={n.id}
                 />
-              ))
-            ) : (
-              <div className="empty" style={{ pointerEvents: 'auto' }}>
-                <div className="empty-icon-wrap">
-                  <LayoutGrid size={32} strokeWidth={1.6} />
-                </div>
-                <h2>
-                  {activeMember !== 'Todos'
-                    ? `No hay notas asignadas a ${activeMember}`
-                    : query || filter !== 'Todos'
-                    ? 'No hay notas con este filtro'
-                    : 'Tu pizarrón está vacío'}
-                </h2>
-                <p>
-                  {activeMember !== 'Todos'
-                    ? 'Las notas sin responsable aparecen en el espacio General.'
-                    : query || filter !== 'Todos'
-                    ? 'Probá cambiando la categoría o el filtro seleccionado.'
-                    : 'Anotá rápidamente recordatorios espontáneos, ideas o avisos.'}
-                </p>
-                {activeMember !== 'Todos' && (
-                  <button
-                    className="btn-empty-switch"
-                    onClick={() => setActiveMember('Todos')}
-                  >
-                    <Users size={14} strokeWidth={2} />
-                    <span>Ver todas las notas (General)</span>
-                  </button>
-                )}
+              ))}
+            </div>
+          ) : (
+            <div className="empty board-grid-empty">
+              <div className="empty-icon-wrap">
+                <LayoutGrid size={32} strokeWidth={1.6} />
               </div>
-            )}
-          </div>
+              <h2>
+                {activeMember !== 'Todos'
+                  ? `No hay notas en ${activeMember}`
+                  : query
+                  ? 'No hay notas que coincidan'
+                  : 'Tu pizarra está despejada'}
+              </h2>
+              <p>
+                {query
+                  ? 'Probá con otra palabra clave.'
+                  : 'Tocá "+ Nueva nota" para anotar recordatorios o ideas.'}
+              </p>
+              {activeMember !== 'Todos' && (
+                <button
+                  className="btn-empty-switch"
+                  onClick={() => setActiveMember('Todos')}
+                >
+                  <Users size={14} strokeWidth={2} />
+                  <span>Ver todas las pizarras</span>
+                </button>
+              )}
+            </div>
+          )}
         </div>
       )}
     </section>
@@ -468,78 +369,48 @@ export function BoardSection({
 function NoteCard({
   note,
   today,
+  currentUser,
   update,
   removeNote,
   select,
   onConvertToActivity,
   people,
-  scale = 1
+  isDragging = false,
+  isDropTarget = false,
+  onDragStart,
+  onDragEnd,
+  onDragOver,
+  onDrop
 }: {
   note: Note
   today: string
+  currentUser: Role
   update: (id: string, data: Partial<Note>) => void
   removeNote: (id: string) => void
   select: (n: Note) => void
   onConvertToActivity: (n: Note) => void
   people: string[]
-  scale?: number
+  isDragging?: boolean
+  isDropTarget?: boolean
+  onDragStart?: () => void
+  onDragEnd?: () => void
+  onDragOver?: (e: React.DragEvent) => void
+  onDrop?: (e: React.DragEvent) => void
 }) {
-  const start = useRef<{ x: number; y: number; l: number; t: number } | null>(null)
-  const [isDragging, setIsDragging] = useState(false)
-  const [localPos, setLocalPos] = useState({ x: note.x, y: note.y })
-  const localPosRef = useRef({ x: note.x, y: note.y })
   const [showAssign, setShowAssign] = useState(false)
-
-  useEffect(() => {
-    localPosRef.current = { x: note.x, y: note.y }
-    setLocalPos({ x: note.x, y: note.y })
-  }, [note.x, note.y])
-
-  const down = (e: React.PointerEvent) => {
-    if ((e.target as HTMLElement).closest('button, select')) return
-    start.current = { x: e.clientX, y: e.clientY, l: note.x, t: note.y }
-    setIsDragging(true)
-    ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
-    e.stopPropagation()
-  }
-
-  const move = (e: React.PointerEvent) => {
-    if (!start.current) return
-    const currentScale = scale || 1
-    const next = {
-      x: Math.max(0, start.current.l + (e.clientX - start.current.x) / currentScale),
-      y: Math.max(0, start.current.t + (e.clientY - start.current.y) / currentScale)
-    }
-    localPosRef.current = next
-    setLocalPos(next)
-  }
-
-  const up = () => {
-    if (start.current && isDragging) {
-      update(note.id, { x: Math.round(localPosRef.current.x), y: Math.round(localPosRef.current.y) })
-    }
-    start.current = null
-    setIsDragging(false)
-  }
-
   const isOverdue = isNoteOverdue(note, today)
 
   return (
     <article
-      className={`card ${note.color} ${note.status === 'HECHO' ? 'done' : ''} ${
+      className={`card card-grid-item ${note.color} ${note.status === 'HECHO' ? 'done' : ''} ${
         note.pinned ? 'is-pinned' : ''
-      } ${isDragging ? 'dragging' : ''}`}
-      style={{
-        left: localPos.x,
-        top: localPos.y,
-        width: note.width,
-        minHeight: note.height,
-        transition: isDragging ? "none" : "left 240ms cubic-bezier(0.2, 0, 0, 1), top 240ms cubic-bezier(0.2, 0, 0, 1)"
-      }}
-      onPointerDown={down}
-      onPointerMove={move}
-      onPointerUp={up}
-      onDoubleClick={() => select(note)}
+      } ${isDragging ? 'dragging' : ''} ${isDropTarget ? 'is-drop-target' : ''}`}
+      draggable
+      onDragStart={onDragStart}
+      onDragEnd={onDragEnd}
+      onDragOver={onDragOver}
+      onDrop={onDrop}
+      onClick={() => select(note)}
     >
       <div className="cardtop">
         <div className="card-badge-row">
@@ -581,43 +452,45 @@ function NoteCard({
             </span>
           ) : null}
         </div>
-        {showAssign ? (
-          <select
-            autoFocus
-            className="card-assignee-select"
-            value={note.assignee || ''}
-            onChange={e => {
-              update(note.id, { assignee: e.target.value || undefined })
-              setShowAssign(false)
-            }}
-            onBlur={() => setShowAssign(false)}
-            onClick={e => e.stopPropagation()}
-          >
-            <option value="">Sin asignar</option>
-            {(people || []).map((p: string) => (
-              <option value={p} key={p}>
-                {p}
-              </option>
-            ))}
-          </select>
-        ) : (
-          <button
-            className={`assignee-pill assignee-pill-btn ${
-              note.assignee ? '' : 'assignee-pill-empty'
-            }`}
-            title="Clic para cambiar pizarra"
-            onClick={e => {
-              e.stopPropagation()
-              setShowAssign(true)
-            }}
-          >
-            <User size={10} strokeWidth={2.2} />
-            <span>{note.assignee || 'Asignar'}</span>
-          </button>
+        {currentUser === 'RAC' && (
+          showAssign ? (
+            <select
+              autoFocus
+              className="card-assignee-select"
+              value={note.assignee || ''}
+              onChange={e => {
+                update(note.id, { assignee: e.target.value || undefined })
+                setShowAssign(false)
+              }}
+              onBlur={() => setShowAssign(false)}
+              onClick={e => e.stopPropagation()}
+            >
+              <option value="">Sin asignar</option>
+              {(people || []).map((p: string) => (
+                <option value={p} key={p}>
+                  {p}
+                </option>
+              ))}
+            </select>
+          ) : (
+            <button
+              className={`assignee-pill assignee-pill-btn ${
+                note.assignee ? '' : 'assignee-pill-empty'
+              }`}
+              title="Clic para cambiar pizarra"
+              onClick={e => {
+                e.stopPropagation()
+                setShowAssign(true)
+              }}
+            >
+              <User size={10} strokeWidth={2.2} />
+              <span>{note.assignee || 'Asignar'}</span>
+            </button>
+          )
         )}
       </div>
 
-      <div className="actions">
+      <div className="actions" onClick={e => e.stopPropagation()}>
         <button
           className="btn-action-status"
           onClick={() =>
@@ -638,7 +511,6 @@ function NoteCard({
           )}
         </button>
         <div className="actions-right">
-          {/* Opción discreta: Convertir en actividad */}
           <button
             className="btn-action-icon"
             onClick={() => onConvertToActivity(note)}
@@ -666,59 +538,9 @@ function NoteCard({
   )
 }
 
-function BoardActivityLog() {
-  const [list, setList] = useState<ActivityEntry[]>([])
-  const [loading, setLoading] = useState(true)
-
-  useEffect(() => {
-    fetchActivity()
-      .then(data => {
-        setList(data.slice().reverse())
-        setLoading(false)
-      })
-      .catch(() => setLoading(false))
-  }, [])
-
-  return (
-    <div style={{ padding: '24px 38px', overflowY: 'auto' }}>
-      <div
-        style={{
-          maxWidth: 720,
-          background: 'var(--surface)',
-          border: '1px solid var(--border)',
-          borderRadius: 'var(--radius-card)',
-          padding: '24px'
-        }}
-      >
-        <h3 style={{ marginTop: 0 }}>Historial de notas</h3>
-        {loading ? (
-          <p className="nothing">Cargando actividad…</p>
-        ) : list.length === 0 ? (
-          <p className="nothing">No hay actividad registrada por el momento.</p>
-        ) : (
-          <div className="activity-timeline">
-            {list.map(a => (
-              <div className="activity-item" key={a.id}>
-                <span className="activity-dot" />
-                <div className="activity-text">
-                  <span style={{ fontWeight: 600, color: 'var(--text)' }}>
-                    {a.actor || 'Sistema'}
-                  </span>{' '}
-                  <span style={{ color: 'var(--text-secondary)' }}>{a.action}</span>{' '}
-                  <span style={{ fontWeight: 500, color: 'var(--accent)' }}>{a.detail}</span>
-                  <div className="activity-date">{new Date(a.createdAt).toLocaleString()}</div>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-    </div>
-  )
-}
-
 export function NoteDetail({
   note,
+  currentUser,
   update,
   removeNote,
   archiveNote,
@@ -729,6 +551,7 @@ export function NoteDetail({
   setNotes
 }: {
   note: Note
+  currentUser: Role
   update: (id: string, data: Partial<Note>) => void
   removeNote: (id: string) => void
   archiveNote: (id: string) => void
@@ -877,6 +700,7 @@ export function NoteDetail({
               ))}
             </select>
           </label>
+          {currentUser === 'RAC' && (
           <label className="field-row">
             <span className="field-label">Responsable</span>
             <select
@@ -903,6 +727,7 @@ export function NoteDetail({
               <option value="__add__">+ Agregar persona...</option>
             </select>
           </label>
+          )}
         </div>
 
         <div className="checklist-section">
@@ -1071,6 +896,7 @@ function BoardListView({
   notes,
   filter,
   today,
+  currentUser,
   update,
   removeNote,
   select,
@@ -1083,6 +909,7 @@ function BoardListView({
   notes: Note[]
   filter: string
   today: string
+  currentUser: Role
   update: (id: string, data: Partial<Note>) => void
   removeNote: (id: string) => void
   select: (n: Note) => void
@@ -1092,17 +919,13 @@ function BoardListView({
   onRefresh?: () => Promise<void> | void
   isRefreshing?: boolean
 }) {
+  const isHistory = filter === 'Historial' || filter === 'Hechos' || filter === 'Archivados'
   const sortedNotes = useMemo(() => {
     return [...notes].sort((a, b) => {
-      if (filter === 'Hechos') {
+      if (isHistory) {
         const da = a.completedAt ? new Date(a.completedAt).getTime() : 0
         const db = b.completedAt ? new Date(b.completedAt).getTime() : 0
         if (db !== da) return db - da
-      }
-      if (filter === 'Todos') {
-        if (a.status !== b.status) {
-          return a.status === 'PENDIENTE' ? -1 : 1
-        }
       }
       if (a.pinned !== b.pinned) return a.pinned ? -1 : 1
       if (a.date && b.date) return a.date.localeCompare(b.date)
@@ -1110,7 +933,7 @@ function BoardListView({
       if (!a.date && b.date) return 1
       return (b.createdAt || '').localeCompare(a.createdAt || '')
     })
-  }, [notes, filter])
+  }, [notes, isHistory])
 
   if (notes.length === 0) {
     return (
@@ -1140,22 +963,12 @@ function BoardListView({
         <div className="board-list-header">
           <div>
             <h2 className="board-list-title">
-              {filter === 'Hechos'
-                ? `Notas Hechas (${notes.length})`
-                : filter === 'Archivados'
-                ? `Notas Archivadas (${notes.length})`
-                : filter === 'Todos'
-                ? `Todas las Notas (${notes.length})`
-                : `Notas (${notes.length})`}
+              {isHistory ? `Historial (${notes.length})` : `Pendientes (${notes.length})`}
             </h2>
             <p className="board-list-subtitle">
-              {filter === 'Hechos'
-                ? 'Historial de notas completadas ordenadas por fecha de realización.'
-                : filter === 'Archivados'
-                ? 'Notas archivadas para consulta histórica.'
-                : filter === 'Todos'
-                ? 'Listado ordenado con notas pendientes primero y completadas después.'
-                : 'Listado prolijo y legible sin solapamientos.'}
+              {isHistory
+                ? 'Notas realizadas y archivadas ordenadas por fecha.'
+                : 'Notas pendientes en listado ordenado.'}
             </p>
           </div>
           {onRefresh && (
@@ -1231,19 +1044,25 @@ function BoardListView({
                       </span>
                     )}
 
-                    <span className={`list-meta-pill priority-${n.priority.toLowerCase()}`}>
-                      <b className={`prio-dot ${n.priority}`} />
-                      {n.priority}
-                    </span>
+                    {n.priority && n.priority.toUpperCase() !== 'NORMAL' && (
+                      <span className={`list-meta-pill priority-${n.priority.toLowerCase()}`}>
+                        <b className={`prio-dot ${n.priority}`} />
+                        {n.priority}
+                      </span>
+                    )}
 
-                    <span className="list-meta-pill category-pill">
-                      {n.category}
-                    </span>
+                    {n.category && n.category !== 'General' && (
+                      <span className="list-meta-pill category-pill">
+                        {n.category}
+                      </span>
+                    )}
 
-                    <span className="list-meta-pill assignee-pill">
-                      <User size={11} strokeWidth={2} />
-                      {n.assignee || 'Sin asignar'}
-                    </span>
+                    {currentUser === 'RAC' && n.assignee && (
+                      <span className="list-meta-pill assignee-pill">
+                        <User size={11} strokeWidth={2} />
+                        {n.assignee}
+                      </span>
+                    )}
                   </div>
                 </div>
 

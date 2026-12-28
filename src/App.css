@@ -9994,3 +9994,19 @@
   border-color: #fde68a;
   color: #b45309;
 }
+
+
+/* Fix: evitar que flexbox colapse detail-fields-card dentro de .detail-content */
+.detail-content > * {
+  flex-shrink: 0;
+}
+
+.detail-panel .detail-fields-card {
+  flex-shrink: 0;
+  overflow: visible;
+  padding: 14px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  margin-bottom: 16px;
+}

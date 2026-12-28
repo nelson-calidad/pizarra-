@@ -9987,3 +9987,10 @@
     opacity: 1;
   }
 }
+
+
+.agenda-quick-chip.is-ambos {
+  background: #fef3c7;
+  border-color: #fde68a;
+  color: #b45309;
+}

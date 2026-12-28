@@ -106,7 +106,7 @@ export function AgendaSection({
   const [showWeekList, setShowWeekList] = useState(false)
   const [quickText, setQuickText] = useState('')
   const [quickTime, setQuickTime] = useState('')
-  const [quickOwner, setQuickOwner] = useState<Role>('ANALISTA')
+  const [quickOwner, setQuickOwner] = useState<'RAC' | 'ANALISTA' | 'AMBOS'>('RAC')
   const [showDailyInCal, setShowDailyInCal] = useState(false)
   const [quickDrawer, setQuickDrawer] = useState<{
     open: boolean
@@ -179,7 +179,11 @@ export function AgendaSection({
   const [dropCardId, setDropCardId] = useState<string | null>(null)
 
   const isAnalystMode = currentUser === 'ANALISTA' || (currentUser === 'RAC' && previewAsAnalyst)
-  const effectivePerson: Role | 'TODOS' = isAnalystMode ? 'ANALISTA' : personFilter
+  const effectivePerson: Role | 'TODOS' = isAnalystMode
+    ? 'ANALISTA'
+    : currentUser === 'RAC'
+    ? 'RAC'
+    : personFilter
 
   const saveCardOrder = (next: string[]) => {
     setCardOrder(next)
@@ -594,7 +598,12 @@ export function AgendaSection({
                   name: clean,
                   date: selectedDay,
                   time: quickTime.trim() || undefined,
-                  responsible: isAnalystMode ? 'ANALISTA' : quickOwner,
+                  responsible: isAnalystMode
+                    ? 'ANALISTA'
+                    : quickOwner === 'RAC'
+                    ? 'RAC'
+                    : 'ANALISTA',
+                  shared: !isAnalystMode && quickOwner === 'AMBOS',
                   branch: 'GENERAL'
                 })
                 setQuickText('')
@@ -609,8 +618,14 @@ export function AgendaSection({
                 onChange={e => setQuickText(e.target.value)}
                 placeholder={
                   currentUser === 'RAC'
-                    ? `Anotar tarea o reunión para ${
-                        isAnalystMode || quickOwner === 'ANALISTA' ? 'la Analista' : 'RAC'
+                    ? `Anotar para ${
+                        isAnalystMode
+                          ? 'Analista'
+                          : quickOwner === 'ANALISTA'
+                          ? 'Analista'
+                          : quickOwner === 'AMBOS'
+                          ? 'Ambos'
+                          : 'RAC'
                       } (${selectedDay === today ? 'hoy' : shortDate(selectedDay)})…`
                     : `Anotar tarea o reunión para ${selectedDay === today ? 'hoy' : shortDate(selectedDay)}…`
                 }
@@ -628,14 +643,24 @@ export function AgendaSection({
                 <button
                   type="button"
                   className={`agenda-quick-chip ${
-                    quickOwner === 'ANALISTA' ? 'is-analista' : 'is-rac'
+                    quickOwner === 'ANALISTA'
+                      ? 'is-analista'
+                      : quickOwner === 'AMBOS'
+                      ? 'is-ambos'
+                      : 'is-rac'
                   }`}
                   onClick={() =>
-                    setQuickOwner(o => (o === 'ANALISTA' ? 'RAC' : 'ANALISTA'))
+                    setQuickOwner(o =>
+                      o === 'RAC' ? 'ANALISTA' : o === 'ANALISTA' ? 'AMBOS' : 'RAC'
+                    )
                   }
-                  title="Cambiar destinatario (Analista / RAC)"
+                  title="Elegir a quién derivar (RAC / Analista / Ambos)"
                 >
-                  {quickOwner === 'ANALISTA' ? 'Analista' : 'RAC'}
+                  {quickOwner === 'ANALISTA'
+                    ? '→ Analista'
+                    : quickOwner === 'AMBOS'
+                    ? '→ Ambos'
+                    : '→ RAC'}
                 </button>
               )}
               <button

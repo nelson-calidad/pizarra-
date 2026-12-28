@@ -10087,3 +10087,25 @@
   border-color: #cbd5e1;
   background: #f8fafc;
 }
+
+/* Fix: evitar que .actions tape .card-meta ("Vencida" vs "Hecho") al pasar el mouse */
+.card .card-meta {
+  margin-bottom: 6px;
+}
+
+.card .actions {
+  position: static !important;
+  inset: auto !important;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(15, 23, 42, 0.06);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.14s ease;
+}
+
+.card:hover .actions,
+.card:focus-within .actions {
+  opacity: 1;
+  pointer-events: auto;
+}

@@ -992,8 +992,8 @@ export default function App() {
   }, [people, currentUser])
 
   useEffect(() => {
-    if (currentUser === 'ANALISTA' && isRacPrivateBoard(activeMember)) {
-      setActiveMember('Analista')
+    if (currentUser === 'ANALISTA' && activeMember !== 'Todos') {
+      setActiveMember('Todos')
     }
   }, [currentUser, activeMember])
 
@@ -1127,7 +1127,7 @@ export default function App() {
         </nav>
 
         {/* Filtros contextuales según la sección activa */}
-        {section === 'board' ? (
+        {section === 'board' && currentUser === 'RAC' ? (
           <div className="sidebar-section">
             <div className="sidebar-section-header">
               <span className="sidebar-section-title">PIZARRAS</span>

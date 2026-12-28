@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   LayoutGrid, List, RefreshCw, Pin, RotateCcw, Check, X, AlertCircle, Trash2, Edit3, Archive,
-  User, Users, Copy, ArrowUpRight, CalendarClock, Plus, Search, Lock
+  User, Users, Copy, Focus, ArrowUpRight, CalendarClock, Plus, Search, Lock
 } from 'lucide-react'
 import type { Note, ChecklistItem, ActivityEntry, Role } from '../types'
 import { enqueue, fetchActivity, fetchChecklist, toSheet } from '../services/sheetsApi'
@@ -48,8 +48,6 @@ type BoardProps = {
   onNewNote?: () => void
 }
 
-const PRIO_ORDER: Record<string, number> = { URGENTE: 0, ALTA: 1, NORMAL: 2, BAJA: 3 }
-
 export function BoardSection({
   notes,
   today,
@@ -66,6 +64,7 @@ export function BoardSection({
   people,
   activeMember,
   setActiveMember,
+  onReorganize,
   onRefresh,
   onNewNote
 }: BoardProps) {
@@ -97,89 +96,187 @@ export function BoardSection({
     }
   }
 
-  const [noteOrder, setNoteOrder] = useState<string[]>(() => {
+  const [scale, setScale] = useState(() => {
+    const saved = Number(localStorage.getItem('pizarra-zoom'))
+    return Number.isFinite(saved) && saved >= 0.5 && saved <= 1.6 ? saved : 1
+  })
+  const [pan, setPan] = useState<{ x: number; y: number }>(() => {
     try {
-      const raw = localStorage.getItem('pizarra-note-order')
-      const parsed = raw ? JSON.parse(raw) : []
-      return Array.isArray(parsed) ? parsed : []
+      const saved = JSON.parse(localStorage.getItem('pizarra-pan') || '{}')
+      return Number.isFinite(saved.x) && Number.isFinite(saved.y) ? saved : { x: 0, y: 0 }
     } catch {
-      return []
+      return { x: 0, y: 0 }
     }
   })
-  const [draggedId, setDraggedId] = useState<string | null>(null)
-  const [dropTargetId, setDropTargetId] = useState<string | null>(null)
+  const [isPanning, setIsPanning] = useState(false)
+  const panStart = useRef<{ x: number; y: number; panX: number; panY: number } | null>(null)
+  const containerRef = useRef<HTMLDivElement>(null)
+  const boardRef = useRef<HTMLDivElement>(null)
 
-  const saveOrder = (next: string[]) => {
-    setNoteOrder(next)
-    try { localStorage.setItem('pizarra-note-order', JSON.stringify(next)) } catch {}
-  }
+  useEffect(() => {
+    try { localStorage.setItem('pizarra-zoom', String(scale)) } catch {}
+  }, [scale])
+  useEffect(() => {
+    try { localStorage.setItem('pizarra-pan', JSON.stringify(pan)) } catch {}
+  }, [pan])
 
   const filterList = [
     { key: 'Pendientes', count: counts[1] },
     { key: 'Historial', count: counts[5] }
   ]
 
-  // Orden prolijo: fijadas primero, luego orden manual del usuario (si existe), o prioridad + fecha.
-  // Al renderizarse en CSS Grid, NUNCA se solapan ni se desarman.
-  const orderedBoardNotes = useMemo(() => {
-    const rank = new Map(noteOrder.map((id, i) => [id, i]))
-    return [...notes].sort((a, b) => {
-      if (a.pinned !== b.pinned) return a.pinned ? -1 : 1
-      const ra = rank.has(a.id) ? rank.get(a.id)! : 99999
-      const rb = rank.has(b.id) ? rank.get(b.id)! : 99999
-      if (ra !== rb) return ra - rb
-      const pa = PRIO_ORDER[(a.priority || 'NORMAL').toUpperCase()] ?? 2
-      const pb = PRIO_ORDER[(b.priority || 'NORMAL').toUpperCase()] ?? 2
-      if (pa !== pb) return pa - pb
-      if (a.date && b.date) return a.date.localeCompare(b.date)
-      if (a.date) return -1
-      if (b.date) return 1
-      return (b.createdAt || '').localeCompare(a.createdAt || '')
-    })
-  }, [notes, noteOrder])
+  const handleWheel = (e: React.WheelEvent) => {
+    if (e.ctrlKey || e.metaKey || e.altKey) {
+      e.preventDefault()
+      const delta = e.deltaY < 0 ? 0.08 : -0.08
+      setScale(s => Math.min(1.6, Math.max(0.5, Number((s + delta).toFixed(2)))))
+    } else {
+      setPan(p => ({
+        x: Math.max(-1600, Math.min(1600, p.x - e.deltaX)),
+        y: Math.max(-1400, Math.min(1400, p.y - e.deltaY))
+      }))
+    }
+  }
 
-  const handleReorderNotes = (fromId: string, toId: string) => {
-    if (!fromId || !toId || fromId === toId) return
-    const ids = orderedBoardNotes.map(n => n.id)
-    const fromIdx = ids.indexOf(fromId)
-    const toIdx = ids.indexOf(toId)
-    if (fromIdx < 0 || toIdx < 0) return
-    const next = [...ids]
-    const [moved] = next.splice(fromIdx, 1)
-    next.splice(toIdx, 0, moved)
-    saveOrder(next)
+  const handlePointerDown = (e: React.PointerEvent) => {
+    if ((e.target as HTMLElement).closest('.card, button, select, input, textarea, .toolbar, .canvas-zoom-control')) return
+    panStart.current = { x: e.clientX, y: e.clientY, panX: pan.x, panY: pan.y }
+    setIsPanning(true)
+    ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
+  }
+
+  const handlePointerMove = (e: React.PointerEvent) => {
+    if (!panStart.current || !isPanning) return
+    const dx = e.clientX - panStart.current.x
+    const dy = e.clientY - panStart.current.y
+    setPan({
+      x: Math.max(-1600, Math.min(1600, panStart.current.panX + dx)),
+      y: Math.max(-1400, Math.min(1400, panStart.current.panY + dy))
+    })
+  }
+
+  const handlePointerUp = () => {
+    panStart.current = null
+    setIsPanning(false)
+  }
+
+  // Evitar cualquier solapamiento entre notas en el tablero
+  const boxesOverlap = (
+    ax: number,
+    ay: number,
+    aw: number,
+    ah: number,
+    bx: number,
+    by: number,
+    bw: number,
+    bh: number,
+    gap = 14
+  ) => ax < bx + bw + gap && ax + aw + gap > bx && ay < by + bh + gap && ay + ah + gap > by
+
+  const displayNotes = useMemo(() => {
+    if (viewMode === 'list') return notes
+    const placed: { x: number; y: number; w: number; h: number }[] = []
+    return notes.map(n => {
+      const w = n.width || 264
+      const h = n.height || 168
+      let x = Math.max(16, n.x ?? 24)
+      let y = Math.max(16, n.y ?? 24)
+      if (placed.some(p => boxesOverlap(x, y, w, h, p.x, p.y, p.w, p.h))) {
+        for (let s = 0; s < 500; s++) {
+          const candX = 24 + (s % 4) * 288
+          const candY = 24 + Math.floor(s / 4) * 192
+          if (!placed.some(p => boxesOverlap(candX, candY, w, h, p.x, p.y, p.w, p.h))) {
+            x = candX
+            y = candY
+            break
+          }
+        }
+      }
+      placed.push({ x, y, w, h })
+      return { ...n, x, y }
+    })
+  }, [notes, viewMode])
+
+  const resolveDropPosition = (movedId: string, rawX: number, rawY: number) => {
+    const snap = (v: number) => Math.max(16, Math.round(v / 16) * 16)
+    let x = snap(rawX)
+    let y = snap(rawY)
+    const others = displayNotes.filter(n => n.id !== movedId)
+    const target = displayNotes.find(n => n.id === movedId)
+    const w = target?.width || 264
+    const h = target?.height || 168
+
+    const collides = (cx: number, cy: number) =>
+      others.some(o => boxesOverlap(cx, cy, w, h, o.x, o.y, o.width || 264, o.height || 168))
+
+    if (!collides(x, y)) return { x, y }
+
+    // Buscar el espacio libre más cercano en espiral para que nunca se encimen
+    for (let ring = 1; ring <= 14; ring++) {
+      const stepX = 288
+      const stepY = 192
+      const candidates = [
+        [x + ring * stepX, y],
+        [x, y + ring * stepY],
+        [x - ring * stepX, y],
+        [x, y - ring * stepY],
+        [x + ring * stepX, y + ring * stepY],
+        [x - ring * stepX, y + ring * stepY]
+      ]
+      for (const [cx, cy] of candidates) {
+        const sx = snap(cx)
+        const sy = snap(cy)
+        if (!collides(sx, sy)) return { x: sx, y: sy }
+      }
+    }
+    return { x, y }
+  }
+
+  const centerTasks = () => {
+    setScale(1)
+    if (displayNotes.length === 0) {
+      setPan({ x: 0, y: 0 })
+      return
+    }
+    const minX = Math.min(...displayNotes.map(n => n.x))
+    const minY = Math.min(...displayNotes.map(n => n.y))
+    setPan({ x: Math.round(24 - minX), y: Math.round(24 - minY) })
   }
 
   return (
     <section className="board-page">
       <div className="toolbar board-unified-toolbar">
         <div className="toolbar-left">
-          <div className="board-scope-pills" aria-label="Pizarras">
-            <button
-              type="button"
-              className={`board-scope-pill ${activeMember === 'Todos' ? 'active' : ''}`}
-              onClick={() => setActiveMember('Todos')}
-            >
-              Todas
-            </button>
-            {people.map(p => {
-              const isPrivate = p.trim().toUpperCase() === 'RAC'
-              return (
+          {currentUser === 'RAC' && (
+            <>
+              <div className="board-scope-pills" aria-label="Pizarras">
                 <button
-                  key={p}
                   type="button"
-                  className={`board-scope-pill ${activeMember === p ? 'active' : ''}`}
-                  onClick={() => setActiveMember(p)}
-                  title={isPrivate ? 'Pizarra privada del RAC' : `Pizarra ${p}`}
+                  className={`board-scope-pill ${activeMember === 'Todos' ? 'active' : ''}`}
+                  onClick={() => setActiveMember('Todos')}
                 >
-                  {isPrivate && <Lock size={11} strokeWidth={2.2} />}
-                  <span>{p}</span>
+                  Todas
                 </button>
-              )
-            })}
-          </div>
+                {people.map(p => {
+                  const isPrivate = p.trim().toUpperCase() === 'RAC'
+                  return (
+                    <button
+                      key={p}
+                      type="button"
+                      className={`board-scope-pill ${activeMember === p ? 'active' : ''}`}
+                      onClick={() => setActiveMember(p)}
+                      title={isPrivate ? 'Pizarra privada del RAC' : `Pizarra ${p}`}
+                    >
+                      {isPrivate && <Lock size={11} strokeWidth={2.2} />}
+                      <span>{p}</span>
+                    </button>
+                  )
+                })}
+              </div>
 
-          <span className="toolbar-divider" aria-hidden="true" />
+              <span className="toolbar-divider" aria-hidden="true" />
+            </>
+          )}
 
           <div className="filter-chips">
             {filterList.map(item => (
@@ -296,10 +393,75 @@ export function BoardSection({
           isRefreshing={isRefreshing}
         />
       ) : (
-        <div className="board-grid-scroll">
-          {orderedBoardNotes.length ? (
-            <div className="board-sticky-grid">
-              {orderedBoardNotes.map((n: Note) => (
+        <div
+          className={`board-wrapper ${isPanning ? 'is-panning' : ''}`}
+          ref={containerRef}
+          onWheel={handleWheel}
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={handlePointerUp}
+        >
+          <div className="canvas-zoom-control">
+            <button
+              type="button"
+              className="zoom-btn"
+              onClick={() => setScale(s => Math.max(0.5, Number((s - 0.1).toFixed(2))))}
+              title="Alejar (Ctrl + Rueda abajo)"
+            >
+              −
+            </button>
+            <button
+              type="button"
+              className="zoom-value"
+              onClick={() => {
+                setScale(1)
+                setPan({ x: 0, y: 0 })
+              }}
+              title="Restablecer tamaño normal (100%)"
+            >
+              {Math.round(scale * 100)}%
+            </button>
+            <button
+              type="button"
+              className="zoom-btn"
+              onClick={() => setScale(s => Math.min(1.6, Number((s + 0.1).toFixed(2))))}
+              title="Acercar (Ctrl + Rueda arriba)"
+            >
+              +
+            </button>
+            <button
+              type="button"
+              className="zoom-btn-center"
+              onClick={centerTasks}
+              title="Centrar vista"
+            >
+              <Focus size={13} strokeWidth={2.2} />
+              <span>Centrar</span>
+            </button>
+            {onReorganize && (
+              <button
+                type="button"
+                className="zoom-btn-center"
+                onClick={onReorganize}
+                title="Acomodar notas ordenadas por prioridad"
+              >
+                <LayoutGrid size={13} strokeWidth={2.2} />
+                <span>Acomodar</span>
+              </button>
+            )}
+          </div>
+
+          <div
+            ref={boardRef}
+            className="board-canvas"
+            style={{
+              transform: `translate(${pan.x}px, ${pan.y}px) scale(${scale})`,
+              transformOrigin: '0 0',
+              transition: isPanning ? 'none' : 'transform 120ms ease-out'
+            }}
+          >
+            {displayNotes.length ? (
+              displayNotes.map((n: Note) => (
                 <NoteCard
                   note={n}
                   today={today}
@@ -309,57 +471,29 @@ export function BoardSection({
                   select={select}
                   onConvertToActivity={onConvertToActivity}
                   people={people}
-                  isDragging={draggedId === n.id}
-                  isDropTarget={dropTargetId === n.id && draggedId !== n.id}
-                  onDragStart={() => setDraggedId(n.id)}
-                  onDragEnd={() => {
-                    setDraggedId(null)
-                    setDropTargetId(null)
-                  }}
-                  onDragOver={e => {
-                    e.preventDefault()
-                    if (draggedId && draggedId !== n.id) setDropTargetId(n.id)
-                  }}
-                  onDrop={e => {
-                    e.preventDefault()
-                    if (draggedId && draggedId !== n.id) {
-                      handleReorderNotes(draggedId, n.id)
-                    }
-                    setDraggedId(null)
-                    setDropTargetId(null)
-                  }}
+                  scale={scale}
+                  resolveDrop={resolveDropPosition}
                   key={n.id}
                 />
-              ))}
-            </div>
-          ) : (
-            <div className="empty board-grid-empty">
-              <div className="empty-icon-wrap">
-                <LayoutGrid size={32} strokeWidth={1.6} />
+              ))
+            ) : (
+              <div className="empty" style={{ pointerEvents: 'auto' }}>
+                <div className="empty-icon-wrap">
+                  <LayoutGrid size={32} strokeWidth={1.6} />
+                </div>
+                <h2>
+                  {query
+                    ? 'No hay notas que coincidan'
+                    : 'Tu pizarra está despejada'}
+                </h2>
+                <p>
+                  {query
+                    ? 'Probá con otra palabra clave.'
+                    : 'Tocá "+ Nueva nota" para anotar recordatorios o ideas.'}
+                </p>
               </div>
-              <h2>
-                {activeMember !== 'Todos'
-                  ? `No hay notas en ${activeMember}`
-                  : query
-                  ? 'No hay notas que coincidan'
-                  : 'Tu pizarra está despejada'}
-              </h2>
-              <p>
-                {query
-                  ? 'Probá con otra palabra clave.'
-                  : 'Tocá "+ Nueva nota" para anotar recordatorios o ideas.'}
-              </p>
-              {activeMember !== 'Todos' && (
-                <button
-                  className="btn-empty-switch"
-                  onClick={() => setActiveMember('Todos')}
-                >
-                  <Users size={14} strokeWidth={2} />
-                  <span>Ver todas las pizarras</span>
-                </button>
-              )}
-            </div>
-          )}
+            )}
+          </div>
         </div>
       )}
     </section>
@@ -375,12 +509,8 @@ function NoteCard({
   select,
   onConvertToActivity,
   people,
-  isDragging = false,
-  isDropTarget = false,
-  onDragStart,
-  onDragEnd,
-  onDragOver,
-  onDrop
+  scale = 1,
+  resolveDrop
 }: {
   note: Note
   today: string
@@ -390,27 +520,76 @@ function NoteCard({
   select: (n: Note) => void
   onConvertToActivity: (n: Note) => void
   people: string[]
-  isDragging?: boolean
-  isDropTarget?: boolean
-  onDragStart?: () => void
-  onDragEnd?: () => void
-  onDragOver?: (e: React.DragEvent) => void
-  onDrop?: (e: React.DragEvent) => void
+  scale?: number
+  resolveDrop: (id: string, x: number, y: number) => { x: number; y: number }
 }) {
+  const start = useRef<{ x: number; y: number; l: number; t: number; moved: boolean } | null>(null)
+  const [isDragging, setIsDragging] = useState(false)
+  const [localPos, setLocalPos] = useState({ x: note.x, y: note.y })
+  const localPosRef = useRef({ x: note.x, y: note.y })
   const [showAssign, setShowAssign] = useState(false)
+
+  useEffect(() => {
+    localPosRef.current = { x: note.x, y: note.y }
+    setLocalPos({ x: note.x, y: note.y })
+  }, [note.x, note.y])
+
+  const down = (e: React.PointerEvent) => {
+    if ((e.target as HTMLElement).closest('button, select')) return
+    start.current = { x: e.clientX, y: e.clientY, l: note.x, t: note.y, moved: false }
+    setIsDragging(true)
+    ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
+    e.stopPropagation()
+  }
+
+  const move = (e: React.PointerEvent) => {
+    if (!start.current) return
+    const dx = e.clientX - start.current.x
+    const dy = e.clientY - start.current.y
+    if (Math.abs(dx) > 4 || Math.abs(dy) > 4) start.current.moved = true
+    const currentScale = scale || 1
+    const next = {
+      x: Math.max(0, start.current.l + dx / currentScale),
+      y: Math.max(0, start.current.t + dy / currentScale)
+    }
+    localPosRef.current = next
+    setLocalPos(next)
+  }
+
+  const up = () => {
+    if (start.current && isDragging) {
+      if (start.current.moved) {
+        const finalPos = resolveDrop(note.id, localPosRef.current.x, localPosRef.current.y)
+        localPosRef.current = finalPos
+        setLocalPos(finalPos)
+        update(note.id, { x: finalPos.x, y: finalPos.y })
+      } else {
+        select(note)
+      }
+    }
+    start.current = null
+    setIsDragging(false)
+  }
+
   const isOverdue = isNoteOverdue(note, today)
 
   return (
     <article
-      className={`card card-grid-item ${note.color} ${note.status === 'HECHO' ? 'done' : ''} ${
+      className={`card ${note.color} ${note.status === 'HECHO' ? 'done' : ''} ${
         note.pinned ? 'is-pinned' : ''
-      } ${isDragging ? 'dragging' : ''} ${isDropTarget ? 'is-drop-target' : ''}`}
-      draggable
-      onDragStart={onDragStart}
-      onDragEnd={onDragEnd}
-      onDragOver={onDragOver}
-      onDrop={onDrop}
-      onClick={() => select(note)}
+      } ${isDragging ? 'dragging' : ''}`}
+      style={{
+        left: localPos.x,
+        top: localPos.y,
+        width: note.width || 264,
+        minHeight: note.height || 168,
+        transition: isDragging
+          ? 'none'
+          : 'left 220ms cubic-bezier(0.2, 0, 0, 1), top 220ms cubic-bezier(0.2, 0, 0, 1)'
+      }}
+      onPointerDown={down}
+      onPointerMove={move}
+      onPointerUp={up}
     >
       <div className="cardtop">
         <div className="card-badge-row">

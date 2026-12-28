@@ -9905,3 +9905,85 @@
     min-width: 720px;
   }
 }
+
+
+/* ==========================================================================
+   PULIDO FINAL — UNA SOLA CABECERA, CARDS MÁS PROPORCIONADAS Y CERO RUIDO
+   ========================================================================== */
+.agenda-single-topbar {
+  max-width: 1160px;
+  width: 100%;
+  margin: 0 auto;
+  padding: 2px 0 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.agenda-topbar-left,
+.agenda-topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.today-title {
+  text-transform: none;
+  font-size: 19px;
+  font-weight: 750;
+  letter-spacing: -0.025em;
+  color: #0f172a;
+}
+
+.today-container {
+  max-width: 1160px;
+  width: 100%;
+  margin: 0 auto;
+  padding: 2px 0 40px;
+}
+
+.agenda-mini-list {
+  grid-template-columns: repeat(auto-fill, minmax(248px, 1fr));
+  gap: 12px;
+  padding: 14px;
+}
+
+.agenda-note-card {
+  min-height: 126px;
+  padding: 13px 15px 12px;
+  gap: 5px;
+}
+
+.agenda-postpone-btn {
+  opacity: 0;
+}
+
+.agenda-note-card:hover .agenda-postpone-btn,
+.agenda-note-card:focus-within .agenda-postpone-btn,
+.agenda-postpone-btn.is-open {
+  opacity: 1;
+}
+
+.agenda-quick-time {
+  padding: 0 6px;
+}
+
+.agenda-quick-time input[type='time'] {
+  width: 82px;
+}
+
+.fullcal-subbar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+@media (max-width: 720px) {
+  .agenda-postpone-btn {
+    opacity: 1;
+  }
+}

@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import {
-  ChevronLeft, ChevronRight, Plus, Calendar, Clock,
+  ChevronLeft, ChevronRight, Plus, Calendar,
   Check, Ban, ChevronDown, ChevronUp, Edit3, Copy, PauseCircle, PlayCircle,
   Trash2, Sparkles, CheckCircle2, Upload, Search, X, MoreVertical, RotateCcw, Eye
 } from 'lucide-react'
@@ -368,113 +368,53 @@ export function AgendaSection({
     setSelectedCalDate(fromParts(ny, nm, 1))
   }
 
+  const naturalDayTitle = useMemo(() => {
+    const raw = longDate(selectedDay).replace(/\s+de\s+\d{4}$/i, '')
+    return raw ? raw.charAt(0).toUpperCase() + raw.slice(1) : raw
+  }, [selectedDay])
+
   return (
     <section className="agenda-page">
-      {/* Barra superior limpia: Agenda | Calendario (+ Catálogo y RAC/Analista para RAC) */}
-      <div className="agenda-toolbar">
-        <div className="agenda-views-tabs" role="tablist" aria-label="Secciones de Agenda">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={!showCatalog && agendaView !== 'month'}
-            className={`agenda-tab-btn ${!showCatalog && agendaView !== 'month' ? 'active' : ''}`}
-            onClick={() => {
-              setShowCatalog(false)
-              setAgendaView('today')
-            }}
-          >
-            <span>Agenda</span>
-          </button>
-
-          <button
-            type="button"
-            role="tab"
-            aria-selected={!showCatalog && agendaView === 'month'}
-            className={`agenda-tab-btn ${!showCatalog && agendaView === 'month' ? 'active' : ''}`}
-            onClick={() => {
-              setShowCatalog(false)
-              setAgendaView('month')
-            }}
-          >
-            <Calendar size={14} />
-            <span>Calendario</span>
-          </button>
-
-          {currentUser === 'RAC' && !isAnalystMode && (
-            <button
-              type="button"
-              role="tab"
-              aria-selected={showCatalog}
-              className={`agenda-tab-btn ${showCatalog ? 'active' : ''}`}
-              onClick={() => setShowCatalog(true)}
-            >
-              <span>Catálogo</span>
-              <em className="tab-pill tone-muted">{activeActivities.length}</em>
-            </button>
-          )}
-        </div>
-
-        {currentUser === 'RAC' && (
-          <div className="agenda-filters">
-            <div className="segmented-control segmented-xs agenda-role-switch" aria-label="Modo de vista">
-              <button
-                type="button"
-                className={!previewAsAnalyst ? 'active' : ''}
-                onClick={() => handleToggleAnalystPreview(false)}
-                title="Ver todas las actividades y Catálogo (RAC)"
-              >
-                RAC
-              </button>
-              <button
-                type="button"
-                className={previewAsAnalyst ? 'active' : ''}
-                onClick={() => handleToggleAnalystPreview(true)}
-                title="Ver y gestionar desde la vista de la Analista"
-              >
-                <Eye size={12} style={{ display: 'inline', verticalAlign: 'middle', marginRight: 3 }} />
-                Analista
-              </button>
-            </div>
-          </div>
-        )}
-      </div>
-
-      {/* PANEL DE CATÁLOGO DE ACTIVIDADES */}
-      {showCatalog ? (
-        <CatalogView
-          activities={activities}
-          onOpenNewActivity={onOpenNewActivity}
-          onEditActivity={onEditActivity}
-          onDuplicateActivity={onDuplicateActivity}
-          onTogglePauseActivity={onTogglePauseActivity}
-          onDeleteActivity={onDeleteActivity}
-          onRestoreActivity={onRestoreActivity}
-          onQuickChangeOwner={onQuickChangeOwner}
-          onQuickCreateTemplate={onQuickCreateTemplate}
-          onOpenImport={() => setImportOpen(true)}
-          onClose={() => setShowCatalog(false)}
-        />
-      ) : isLoading && activeActivities.length === 0 ? (
-        <div className="agenda-loading-screen" role="status" aria-live="polite">
-          <div className="agenda-loading-card">
-            <div className="spinner-subtle" />
-            <span className="agenda-loading-title">Cargando actividades…</span>
-            <span className="agenda-loading-sub">Sincronizando con Google Sheets</span>
-          </div>
-        </div>
-      ) : activeActivities.length === 0 && persistedExecutions.length === 0 ? (
-        <OnboardingEmpty
-          onOpenNewActivity={onOpenNewActivity}
-          onQuickCreateTemplate={onQuickCreateTemplate}
-          onOpenImport={() => setImportOpen(true)}
-        />
-      ) : agendaView === 'today' ? (
-        /* =========================================================
-           VISTA 1: HOY (La pantalla más importante)
-           ========================================================= */
-        <div className="today-container">
-          <div className="today-header-line">
-            <div className="today-date-row">
+      {/* UNA SOLA BARRA SUPERIOR: Fecha/Navegación a la izquierda · Agenda / Calendario (+ RAC) a la derecha */}
+      <div className="agenda-toolbar agenda-single-topbar">
+        <div className="agenda-topbar-left">
+          {!showCatalog && agendaView === 'month' ? (
+            <>
+              <div className="today-day-switcher">
+                <button
+                  type="button"
+                  className="today-day-btn"
+                  onClick={() => stepMonth(-1)}
+                  title="Mes anterior"
+                  aria-label="Mes anterior"
+                >
+                  <ChevronLeft size={15} />
+                </button>
+                <button
+                  type="button"
+                  className="today-day-pill"
+                  onClick={() => {
+                    setCalYear(initParts.y)
+                    setCalMonth(initParts.m)
+                    setSelectedCalDate(today)
+                  }}
+                >
+                  Hoy
+                </button>
+                <button
+                  type="button"
+                  className="today-day-btn"
+                  onClick={() => stepMonth(1)}
+                  title="Mes siguiente"
+                  aria-label="Mes siguiente"
+                >
+                  <ChevronRight size={15} />
+                </button>
+              </div>
+              <h1 className="today-title">{capitalize(monthLabel(mStart.slice(0, 7)))}</h1>
+            </>
+          ) : !showCatalog ? (
+            <>
               <div className="today-day-switcher" role="group" aria-label="Cambiar de día">
                 <button
                   type="button"
@@ -518,10 +458,114 @@ export function AgendaSection({
                   />
                 </label>
               </div>
-              <h1 className="today-title">{longDate(selectedDay)}</h1>
-            </div>
+              <h1 className="today-title">{naturalDayTitle}</h1>
+            </>
+          ) : (
+            <h1 className="today-title">Catálogo de actividades</h1>
+          )}
+        </div>
+
+        <div className="agenda-topbar-right">
+          <div className="agenda-views-tabs" role="tablist" aria-label="Secciones de Agenda">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={!showCatalog && agendaView !== 'month'}
+              className={`agenda-tab-btn ${!showCatalog && agendaView !== 'month' ? 'active' : ''}`}
+              onClick={() => {
+                setShowCatalog(false)
+                setAgendaView('today')
+              }}
+            >
+              <span>Agenda</span>
+            </button>
+
+            <button
+              type="button"
+              role="tab"
+              aria-selected={!showCatalog && agendaView === 'month'}
+              className={`agenda-tab-btn ${!showCatalog && agendaView === 'month' ? 'active' : ''}`}
+              onClick={() => {
+                setShowCatalog(false)
+                setAgendaView('month')
+              }}
+            >
+              <Calendar size={14} />
+              <span>Calendario</span>
+            </button>
+
+            {currentUser === 'RAC' && !isAnalystMode && (
+              <button
+                type="button"
+                role="tab"
+                aria-selected={showCatalog}
+                className={`agenda-tab-btn ${showCatalog ? 'active' : ''}`}
+                onClick={() => setShowCatalog(true)}
+              >
+                <span>Catálogo</span>
+                <em className="tab-pill tone-muted">{activeActivities.length}</em>
+              </button>
+            )}
           </div>
 
+          {currentUser === 'RAC' && (
+            <div className="segmented-control segmented-xs agenda-role-switch" aria-label="Modo de vista">
+              <button
+                type="button"
+                className={!previewAsAnalyst ? 'active' : ''}
+                onClick={() => handleToggleAnalystPreview(false)}
+                title="Ver todas las actividades y Catálogo (RAC)"
+              >
+                RAC
+              </button>
+              <button
+                type="button"
+                className={previewAsAnalyst ? 'active' : ''}
+                onClick={() => handleToggleAnalystPreview(true)}
+                title="Ver y gestionar desde la vista de la Analista"
+              >
+                <Eye size={12} style={{ display: 'inline', verticalAlign: 'middle', marginRight: 3 }} />
+                Analista
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* PANEL DE CATÁLOGO DE ACTIVIDADES */}
+      {showCatalog ? (
+        <CatalogView
+          activities={activities}
+          onOpenNewActivity={onOpenNewActivity}
+          onEditActivity={onEditActivity}
+          onDuplicateActivity={onDuplicateActivity}
+          onTogglePauseActivity={onTogglePauseActivity}
+          onDeleteActivity={onDeleteActivity}
+          onRestoreActivity={onRestoreActivity}
+          onQuickChangeOwner={onQuickChangeOwner}
+          onQuickCreateTemplate={onQuickCreateTemplate}
+          onOpenImport={() => setImportOpen(true)}
+          onClose={() => setShowCatalog(false)}
+        />
+      ) : isLoading && activeActivities.length === 0 ? (
+        <div className="agenda-loading-screen" role="status" aria-live="polite">
+          <div className="agenda-loading-card">
+            <div className="spinner-subtle" />
+            <span className="agenda-loading-title">Cargando actividades…</span>
+            <span className="agenda-loading-sub">Sincronizando con Google Sheets</span>
+          </div>
+        </div>
+      ) : activeActivities.length === 0 && persistedExecutions.length === 0 ? (
+        <OnboardingEmpty
+          onOpenNewActivity={onOpenNewActivity}
+          onQuickCreateTemplate={onQuickCreateTemplate}
+          onOpenImport={() => setImportOpen(true)}
+        />
+      ) : agendaView === 'today' ? (
+        /* =========================================================
+           VISTA 1: HOY (La pantalla más importante)
+           ========================================================= */
+        <div className="today-container">
           {todayEvents.length > 0 && (
             <div className="today-events-strip">
               {todayEvents.map(ev => (
@@ -573,7 +617,6 @@ export function AgendaSection({
                 maxLength={180}
               />
               <label className="agenda-quick-time" title="Hora opcional">
-                <Clock size={13} />
                 <input
                   type="time"
                   value={quickTime}
@@ -801,22 +844,24 @@ export function AgendaSection({
             </div>
           )}
 
-          {/* 4. Realizadas (compactas y colapsables para no ocupar pantalla) */}
+          {/* 4. Realizadas (mismo diseño prolijo que En esta semana) */}
           {todayModel.completedToday.length > 0 && (
-            <div className="completed-compact-box">
+            <div className="exec-group exec-group-week agenda-mini-section">
               <button
                 type="button"
-                className="completed-toggle-btn"
+                className="agenda-mini-sec-head"
                 onClick={() => setShowCompletedToday(s => !s)}
+                aria-expanded={showCompletedToday}
               >
-                <Check size={14} />
-                <span>
-                  Realizadas ({todayModel.completedToday.length})
+                <span className="agenda-mini-sec-left">
+                  {showCompletedToday ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+                  <Check size={13} style={{ color: '#10b981' }} />
+                  <span>Realizadas</span>
                 </span>
-                {showCompletedToday ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                <span className="agenda-mini-sec-count">{todayModel.completedToday.length}</span>
               </button>
               {showCompletedToday && (
-                <div className="exec-group-list">
+                <div className="agenda-mini-list">
                   {groupedCompletedToday.map(group => (
                     <GroupedExecutionCard
                       key={group.activityId}
@@ -1054,60 +1099,23 @@ export function AgendaSection({
            VISTA 3: CALENDARIO A PANTALLA COMPLETA (estilo Google/Notion Calendar)
            ========================================================= */
         <div className="fullcal-container">
-          <div className="fullcal-header">
-            <div className="fullcal-header-left">
-              <div className="today-day-switcher">
-                <button
-                  type="button"
-                  className="today-day-btn"
-                  onClick={() => stepMonth(-1)}
-                  title="Mes anterior"
-                  aria-label="Mes anterior"
-                >
-                  <ChevronLeft size={15} />
-                </button>
-                <button
-                  type="button"
-                  className="today-day-pill"
-                  onClick={() => {
-                    setCalYear(initParts.y)
-                    setCalMonth(initParts.m)
-                    setSelectedCalDate(today)
-                  }}
-                >
-                  Hoy
-                </button>
-                <button
-                  type="button"
-                  className="today-day-btn"
-                  onClick={() => stepMonth(1)}
-                  title="Mes siguiente"
-                  aria-label="Mes siguiente"
-                >
-                  <ChevronRight size={15} />
-                </button>
-              </div>
-              <h2 className="fullcal-title">{monthLabel(mStart.slice(0, 7))}</h2>
-            </div>
-
-            <div className="fullcal-header-right">
-              <label className="fullcal-toggle-daily">
-                <input
-                  type="checkbox"
-                  checked={showDailyInCal}
-                  onChange={e => setShowDailyInCal(e.target.checked)}
-                />
-                <span>Mostrar diarias</span>
-              </label>
-              <button
-                type="button"
-                className="btn-agenda-new-compact"
-                onClick={() => openQuickDrawer({ date: selectedCalDate || today })}
-              >
-                <Plus size={14} strokeWidth={2.4} />
-                <span>Agendar</span>
-              </button>
-            </div>
+          <div className="fullcal-subbar">
+            <label className="fullcal-toggle-daily">
+              <input
+                type="checkbox"
+                checked={showDailyInCal}
+                onChange={e => setShowDailyInCal(e.target.checked)}
+              />
+              <span>Mostrar diarias</span>
+            </label>
+            <button
+              type="button"
+              className="btn-agenda-new-compact"
+              onClick={() => openQuickDrawer({ date: selectedCalDate || today })}
+            >
+              <Plus size={14} strokeWidth={2.4} />
+              <span>Agendar</span>
+            </button>
           </div>
 
           <div className="fullcal-board">

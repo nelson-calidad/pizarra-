@@ -746,27 +746,20 @@ export default function App() {
     enqueue('upsertActivity', created.id, activityToSheet(created))
 
     if (data.completed || cleanNotes) {
-      const execBranch = data.branch === 'AMBAS' ? 'JUJUY' : data.branch
-      const execId = `${created.id}__${data.date}__${execBranch}`
-      const exec: Execution = {
-        id: execId,
-        activityId: created.id,
-        activityName: created.name,
-        period: data.date,
-        branch: execBranch,
-        dueDate: data.date,
-        executor: data.responsible,
-        status: data.completed ? 'REALIZADA' : 'PENDIENTE',
-        note: cleanNotes || undefined,
-        completedAt: data.completed ? now : undefined,
-        completedBy: data.completed ? currentUser : undefined,
-        completionMode: created.completionMode,
-        virtual: false,
-        createdAt: now,
-        updatedAt: now
+      const baseExec = buildExecutions([created], [], events, data.date, data.date, now)[0]
+      if (baseExec) {
+        const exec: Execution = {
+          ...baseExec,
+          status: data.completed ? 'REALIZADA' : 'PENDIENTE',
+          note: cleanNotes || undefined,
+          completedAt: data.completed ? now : undefined,
+          completedBy: data.completed ? currentUser : undefined,
+          virtual: false,
+          updatedAt: now
+        }
+        setExecutions(curr => [...curr, exec])
+        enqueue('upsertExecution', exec.id, executionToSheet(exec))
       }
-      setExecutions(curr => [...curr, exec])
-      enqueue('upsertExecution', exec.id, executionToSheet(exec))
     }
   }
 

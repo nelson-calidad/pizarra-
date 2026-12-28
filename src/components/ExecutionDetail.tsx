@@ -246,21 +246,21 @@ export function ExecutionDetail({
           </p>
         )}
 
-        {/* Solo RAC: eliminar actividad */}
-        {isRac && activity && (
+        {/* Desactivar / quitar actividad (disponible para RAC y Analista) */}
+        {activity && (
           <div className="detail-footer-actions">
             <button
               type="button"
               className="btn-detail-action btn-detail-danger"
               onClick={() => {
-                if (window.confirm('¿Eliminar esta actividad de la agenda?')) {
+                if (window.confirm('¿Desactivar esta actividad de la agenda?')) {
                   onDeleteActivity(activity)
                   onClose()
                 }
               }}
             >
               <Trash2 size={14} />
-              <span>Eliminar</span>
+              <span>Desactivar</span>
             </button>
           </div>
         )}

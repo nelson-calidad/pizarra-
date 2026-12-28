@@ -286,6 +286,19 @@ export default function App() {
     })
   }, [isAuthenticated, reloadPlanner, reloadSecondaryData])
 
+  // 1b. Escuchar cambios desde el iframe del Plan 2027 para refrescar Agenda al instante
+  useEffect(() => {
+    if (!isAuthenticated) return
+    const onMessage = (ev: MessageEvent) => {
+      if (ev.origin !== window.location.origin) return
+      if (ev.data && ev.data.type === 'PLAN2027_AGENDA_UPDATED') {
+        void reloadPlanner(true)
+      }
+    }
+    window.addEventListener('message', onMessage)
+    return () => window.removeEventListener('message', onMessage)
+  }, [isAuthenticated, reloadPlanner])
+
   // 2. Sincronización rápida entre dispositivos (cada 12s) solo cuando la pestaña esté visible
   useEffect(() => {
     if (!isAuthenticated) return
@@ -735,7 +748,7 @@ export default function App() {
       branch: data.branch,
       splitBranches: data.branch === 'AMBAS',
       responsible: data.responsible,
-      completionMode: data.shared ? 'CONJUNTA' : 'CUALQUIERA',
+      completionMode: data.shared ? 'AMBOS_INDIVIDUAL' : 'CUALQUIERA',
       category: 'General',
       state: 'ACTIVA',
       createdBy: currentUser,
@@ -779,11 +792,14 @@ export default function App() {
     const now = new Date().toISOString()
     const next: Activity =
       target === 'AMBOS'
-        ? { ...act, completionMode: 'CONJUNTA', updatedAt: now }
+        ? { ...act, completionMode: 'AMBOS_INDIVIDUAL', updatedAt: now }
         : {
             ...act,
             responsible: target,
-            completionMode: act.completionMode === 'CONJUNTA' ? 'CUALQUIERA' : act.completionMode,
+            completionMode:
+              act.completionMode === 'CONJUNTA' || act.completionMode === 'AMBOS_INDIVIDUAL'
+                ? 'CUALQUIERA'
+                : act.completionMode,
             updatedAt: now
           }
     setActivities(list => list.map(a => (a.id === act.id ? next : a)))

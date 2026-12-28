@@ -342,6 +342,20 @@ export type TodayViewModel = {
  * - Al completarse una tarea en ventana (ej. el día 7 de una ventana 7–10), desaparece de las pendientes y pasa a `completedToday`.
  * - Evita acumulaciones interminables de diarias vencidas agrupándolas en `dailyBacklog`.
  */
+/** ¿Está resuelta la ejecución para el rol consultado (soporta confirmación individual de ambos)? */
+export function isResolvedForPerson(
+  e: Execution,
+  person: Role | 'TODOS' | undefined,
+  activity?: Activity
+): boolean {
+  if (isResolved(e.status)) return true
+  const mode = activity?.completionMode || e.completionMode
+  if (mode === 'AMBOS_INDIVIDUAL' && person && person !== 'TODOS') {
+    return e.confirmations?.[person]?.status === 'REALIZADA'
+  }
+  return false
+}
+
 export function buildTodayView(
   activities: Activity[],
   persisted: Execution[],
@@ -367,8 +381,12 @@ export function buildTodayView(
     const inWin = isInActiveWindow(e, today, act)
     const isTodayDue = e.dueDate === today
 
-    if (isResolved(e.status)) {
-      const completedDate = e.completedAt ? e.completedAt.slice(0, 10) : ''
+    if (isResolvedForPerson(e, filter.person, act)) {
+      const personCompletedAt =
+        filter.person && filter.person !== 'TODOS'
+          ? e.confirmations?.[filter.person]?.completedAt
+          : undefined
+      const completedDate = (personCompletedAt || e.completedAt || '').slice(0, 10)
       if (isTodayDue || inWin || completedDate === today) {
         completedToday.push(e)
       }
@@ -462,10 +480,10 @@ export function buildBacklogView(
   const overdueDailiesByKey = new Map<string, Execution[]>()
 
   for (const e of all) {
-    if (isResolved(e.status)) continue
+    const act = actMap.get(e.activityId)
+    if (isResolvedForPerson(e, filter.person, act)) continue
     if (e.dueDate >= today) continue
 
-    const act = actMap.get(e.activityId)
     // Las actividades eliminadas (INACTIVA) no forman parte del backlog operativo
     if (act?.state === 'INACTIVA') continue
     // No generar vencimientos anteriores a la fecha efectiva de inicio
@@ -770,11 +788,12 @@ export function deduplicateActivities(list: Activity[]): Activity[] {
 
     if (seenIds.has(act.id)) continue
     if (code && seenCodes.has(code)) continue
-    if (normName && seenNames.has(normName)) continue
+    const isPlanScheduled = act.id.startsWith('plan2027__')
+    if (!isPlanScheduled && normName && seenNames.has(normName)) continue
 
     seenIds.add(act.id)
     if (code) seenCodes.add(code)
-    if (normName) seenNames.add(normName)
+    if (!isPlanScheduled && normName) seenNames.add(normName)
     result.push(act)
   }
   return result

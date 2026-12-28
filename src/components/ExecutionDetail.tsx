@@ -3,7 +3,7 @@ import { X, Check, Ban, Play, Clock, ExternalLink, Trash2 } from 'lucide-react'
 import type { Activity, Execution, ExecStatus, Role } from '../types'
 import { adjustWeekendToBusinessDay, formatDateTime, longDate } from '../lib/dates'
 import { BRANCH_LABEL, describeRule, ROLE_LABEL, STATUS_LABEL, VISUAL_LABEL } from '../lib/labels'
-import { leadDaysFor, visualState } from '../lib/planner'
+import { leadDaysFor, toggleIndividualConfirmation, visualState } from '../lib/planner'
 import { visualIcon } from './ExecutionRow'
 
 type Props = {
@@ -107,29 +107,67 @@ export function ExecutionDetail({
 
         {/* Estado */}
         <div className="status-selector-grid">
-          {(['PENDIENTE', 'EN_CURSO', 'REALIZADA', 'NO_REALIZADA'] as ExecStatus[]).map(st => (
-            <button
-              type="button"
-              key={st}
-              className={`status-option-btn status-opt-${st.toLowerCase()} ${
-                execution.status === st ? 'active' : ''
-              }`}
-              onClick={() =>
-                onChangeStatus(execution, st, {
-                  note: note.trim() || undefined,
-                  evidence: evidence.trim() || undefined,
-                  reason: reason.trim() || undefined
-                })
-              }
-            >
-              {st === 'REALIZADA' && <Check size={13} strokeWidth={2.5} />}
-              {st === 'EN_CURSO' && <Play size={12} />}
-              {st === 'NO_REALIZADA' && <Ban size={13} />}
-              {st === 'PENDIENTE' && <Clock size={12} />}
-              <span>{STATUS_LABEL[st]}</span>
-            </button>
-          ))}
+          {(['PENDIENTE', 'EN_CURSO', 'REALIZADA', 'NO_REALIZADA'] as ExecStatus[]).map(st => {
+            const isIndividual = mode === 'AMBOS_INDIVIDUAL'
+            const myDone = execution.confirmations?.[currentUser]?.status === 'REALIZADA'
+            const isActive = isIndividual
+              ? st === 'REALIZADA'
+                ? myDone || execution.status === 'REALIZADA'
+                : st === 'PENDIENTE'
+                ? !myDone && execution.status !== 'NO_REALIZADA' && execution.status !== 'EN_CURSO'
+                : execution.status === st
+              : execution.status === st
+
+            return (
+              <button
+                type="button"
+                key={st}
+                className={`status-option-btn status-opt-${st.toLowerCase()} ${
+                  isActive ? 'active' : ''
+                }`}
+                onClick={() => {
+                  const common = {
+                    note: note.trim() || undefined,
+                    evidence: evidence.trim() || undefined,
+                    reason: reason.trim() || undefined
+                  }
+                  if (isIndividual && (st === 'REALIZADA' || st === 'PENDIENTE')) {
+                    const shouldToggle =
+                      (st === 'REALIZADA' && !myDone) || (st === 'PENDIENTE' && myDone)
+                    if (shouldToggle) {
+                      const patch = toggleIndividualConfirmation(execution, currentUser)
+                      onChangeStatus(execution, patch.status || 'PENDIENTE', {
+                        ...patch,
+                        ...common
+                      })
+                      return
+                    }
+                  }
+                  onChangeStatus(execution, st, common)
+                }}
+              >
+                {st === 'REALIZADA' && <Check size={13} strokeWidth={2.5} />}
+                {st === 'EN_CURSO' && <Play size={12} />}
+                {st === 'NO_REALIZADA' && <Ban size={13} />}
+                {st === 'PENDIENTE' && <Clock size={12} />}
+                <span>{STATUS_LABEL[st]}</span>
+              </button>
+            )
+          })}
         </div>
+
+        {mode === 'AMBOS_INDIVIDUAL' && (
+          <p className="exec-detail-desc" style={{ marginTop: -4, fontSize: 12 }}>
+            Confirmación individual:{' '}
+            <strong>
+              RAC {execution.confirmations?.RAC?.status === 'REALIZADA' ? '✓' : '○'}
+            </strong>{' '}
+            ·{' '}
+            <strong>
+              Analista {execution.confirmations?.ANALISTA?.status === 'REALIZADA' ? '✓' : '○'}
+            </strong>
+          </p>
+        )}
 
         {/* Solo RAC: Cuándo y Para quién (súper simple, sin modales feos) */}
         {isRac && (

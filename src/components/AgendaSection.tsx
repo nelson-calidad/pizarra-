@@ -17,7 +17,7 @@ import {
 } from '../lib/labels'
 import {
   buildExecutions, buildTodayView, buildWeekView, buildBacklogView,
-  groupExecutionsByActivity, matchesFilter,
+  groupExecutionsByActivity, isResolvedForPerson, matchesFilter,
   type DailyBacklogGroup
 } from '../lib/planner'
 import { ExecutionRow } from './ExecutionRow'
@@ -245,9 +245,9 @@ export function AgendaSection({
   const pendingFulfillmentsToday = useMemo(
     () =>
       todayModel.todayTasks.filter(
-        e => e.status !== 'REALIZADA' && e.status !== 'NO_REALIZADA'
+        e => !isResolvedForPerson(e, effectivePerson, actMap.get(e.activityId))
       ).length,
-    [todayModel.todayTasks]
+    [todayModel.todayTasks, effectivePerson, actMap]
   )
 
   // Resto de la semana: flexibles próximas + pendientes de los días restantes de la semana
@@ -262,8 +262,7 @@ export function AgendaSection({
             const act = actMap.get(e.activityId)
             if (act?.frequency === 'DIARIA') return false
             return (
-              e.status !== 'REALIZADA' &&
-              e.status !== 'NO_REALIZADA' &&
+              !isResolvedForPerson(e, effectivePerson, act) &&
               matchesFilter(e, filter, act, selectedDay)
             )
           })
@@ -755,6 +754,7 @@ export function AgendaSection({
                       group={group}
                       today={today}
                       currentUser={currentUser}
+                      viewingRole={isAnalystMode ? 'ANALISTA' : currentUser}
                       draggableCard={true}
                       isDragging={dragItem?.activityId === group.activityId && dragItem.zone === 'today'}
                       isDropTarget={dropCardId === group.activityId}
@@ -843,6 +843,7 @@ export function AgendaSection({
                       group={group}
                       today={today}
                       currentUser={currentUser}
+                      viewingRole={isAnalystMode ? 'ANALISTA' : currentUser}
                       draggableCard={true}
                       isDragging={dragItem?.activityId === group.activityId && dragItem.zone === 'week'}
                       onCardDragStart={() =>
@@ -893,6 +894,7 @@ export function AgendaSection({
                       group={group}
                       today={today}
                       currentUser={currentUser}
+                      viewingRole={isAnalystMode ? 'ANALISTA' : currentUser}
                       compact
                       onChangeStatus={onChangeStatus}
                       onChangeExecutor={onChangeExecutor}

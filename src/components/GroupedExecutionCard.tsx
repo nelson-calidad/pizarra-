@@ -3,7 +3,10 @@ import { Users, CheckCircle2, Check, Eye, Send, ClipboardCheck, CheckSquare, Cal
 import type { Activity, Execution, ExecStatus, Role } from '../types'
 import { addDays, isWeekend, parseISO, weekday } from '../lib/dates'
 import { BRANCH_LABEL, describeRule, getActionType, ACTION_TYPE_LABEL } from '../lib/labels'
-import type { GroupedExecutionCard as GroupType } from '../lib/planner'
+import {
+  toggleIndividualConfirmation,
+  type GroupedExecutionCard as GroupType
+} from '../lib/planner'
 
 const SHORT_DAYS = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb']
 
@@ -25,6 +28,7 @@ type Props = {
   group: GroupType
   today: string
   currentUser: Role
+  viewingRole?: Role
   compact?: boolean
   onChangeStatus: (ex: Execution, status: ExecStatus, extra?: Partial<Execution>) => void
   onChangeExecutor: (ex: Execution, executor: Role) => void
@@ -47,6 +51,8 @@ type Props = {
 export function GroupedExecutionCard({
   group,
   today,
+  currentUser,
+  viewingRole,
   onChangeStatus,
   onReschedule,
   onSelect,
@@ -63,9 +69,12 @@ export function GroupedExecutionCard({
   if (!group.items || group.items.length === 0) return null
 
   const act = group.activity
+  const role: Role = viewingRole || currentUser
   const mode = act?.completionMode || group.items[0]?.completionMode || 'CUALQUIERA'
-  const allCompleted =
-    group.items.length > 0 && group.items.every(ex => ex.status === 'REALIZADA')
+  const isItemDone = (ex: Execution) =>
+    ex.status === 'REALIZADA' ||
+    (mode === 'AMBOS_INDIVIDUAL' && ex.confirmations?.[role]?.status === 'REALIZADA')
+  const allCompleted = group.items.length > 0 && group.items.every(isItemDone)
   const actionType = getActionType(group.activityName, act?.category)
 
   const recurrenceSubtitle = act
@@ -136,7 +145,14 @@ export function GroupedExecutionCard({
 
         <div className="agenda-note-meta-right" onClick={e => e.stopPropagation()}>
           {(mode === 'CONJUNTA' || mode === 'AMBOS_INDIVIDUAL') && (
-            <span className="agenda-note-tag" title="Actividad conjunta RAC + Analista">
+            <span
+              className="agenda-note-tag"
+              title={
+                mode === 'AMBOS_INDIVIDUAL'
+                  ? 'Ambos · cada uno marca su propia parte'
+                  : 'Actividad conjunta RAC + Analista'
+              }
+            >
               {mode === 'CONJUNTA' ? <Users size={10} /> : <CheckCircle2 size={10} />}
               <span>Ambos</span>
             </span>
@@ -191,7 +207,7 @@ export function GroupedExecutionCard({
 
       <div className="agenda-note-pills" onClick={e => e.stopPropagation()}>
         {group.items.map(ex => {
-          const done = ex.status === 'REALIZADA'
+          const done = isItemDone(ex)
           const skipped = ex.status === 'NO_REALIZADA'
           const branchKey = (ex.branch || 'GENERAL').toLowerCase()
           const label =
@@ -208,9 +224,14 @@ export function GroupedExecutionCard({
               className={`agenda-check-pill branch-${branchKey} ${
                 done ? 'is-checked' : skipped ? 'is-skipped' : ''
               }`}
-              onClick={() =>
-                onChangeStatus(ex, done ? 'PENDIENTE' : 'REALIZADA')
-              }
+              onClick={() => {
+                if (mode === 'AMBOS_INDIVIDUAL') {
+                  const patch = toggleIndividualConfirmation(ex, role)
+                  onChangeStatus(ex, patch.status || 'PENDIENTE', patch)
+                } else {
+                  onChangeStatus(ex, done ? 'PENDIENTE' : 'REALIZADA')
+                }
+              }}
               title={
                 done
                   ? `${label}: realizada (clic para reabrir)`

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   LayoutGrid, CalendarDays, Search, Plus, Settings, X, Lock,
-  User, Users, StickyNote, CalendarClock, LogOut, MoreVertical, Edit3, Trash2
+  User, Users, CalendarClock, LogOut, MoreVertical, Edit3, Trash2
 } from 'lucide-react'
 import './App.css'
 
@@ -709,6 +709,33 @@ export default function App() {
     notes.forEach(n => enqueue('createNote', n.id, toSheet(n)))
   }
 
+  const quickAddDayActivity = (data: {
+    name: string
+    date: string
+    responsible: Role
+    branch: BranchScope
+  }) => {
+    const now = new Date().toISOString()
+    const created: Activity = {
+      id: crypto.randomUUID(),
+      name: data.name,
+      frequency: 'UNICA',
+      interval: 1,
+      startDate: data.date,
+      businessDaysOnly: false,
+      branch: data.branch,
+      splitBranches: data.branch === 'AMBAS',
+      responsible: data.responsible,
+      category: 'General',
+      state: 'ACTIVA',
+      createdBy: currentUser,
+      createdAt: now,
+      updatedAt: now
+    }
+    setActivities(list => [...list, created])
+    enqueue('upsertActivity', created.id, activityToSheet(created))
+  }
+
   const quickUpdateActivityOwner = (act: Activity, target: 'RAC' | 'ANALISTA' | 'AMBOS') => {
     const now = new Date().toISOString()
     const next: Activity =
@@ -1272,54 +1299,6 @@ export default function App() {
 
       {/* CONTENIDO PRINCIPAL */}
       <main className="main-content">
-        {section === 'agenda' && (
-          <header className="app-header">
-            <div className="header-search-wrap">
-              <Search size={16} strokeWidth={1.9} className="search-icon" />
-              <input
-                className="header-search-input"
-                value={query}
-                onChange={e => setQuery(e.target.value)}
-                placeholder="Buscar actividad, observación o categoría…"
-              />
-              {query ? (
-                <button
-                  type="button"
-                  className="search-clear-btn"
-                  onClick={() => setQuery('')}
-                  title="Limpiar búsqueda"
-                >
-                  <X size={14} />
-                </button>
-              ) : (
-                <kbd className="search-keycap" onClick={() => setPaletteOpen(true)}>
-                  Ctrl K
-                </kbd>
-              )}
-            </div>
-
-            <div className="header-actions-group">
-              <button
-                type="button"
-                className="btn-header-secondary"
-                onClick={() => setNoteComposer(true)}
-                title="Anotar algo rápido en la Pizarra"
-              >
-                <StickyNote size={15} strokeWidth={2} />
-                <span>Nueva nota</span>
-              </button>
-              <button
-                type="button"
-                className="btn-new-note"
-                onClick={() => setActivityModal({ open: true })}
-              >
-                <Plus size={16} strokeWidth={2.4} />
-                <span>+ Nueva actividad</span>
-              </button>
-            </div>
-          </header>
-        )}
-
         <div className="view-container">
           {section === 'quality-plan' && (
             <iframe
@@ -1391,6 +1370,8 @@ export default function App() {
               onDeleteActivity={deactivateActivity}
               onRestoreActivity={reactivateActivity}
               onQuickChangeOwner={quickUpdateActivityOwner}
+              onQuickAddActivity={quickAddDayActivity}
+              onQueryChange={setQuery}
               onOpenEvents={() => setEventsOpen(true)}
               onQuickCreateTemplate={quickCreateFromTemplate}
               onImportActivities={handleImportActivities}

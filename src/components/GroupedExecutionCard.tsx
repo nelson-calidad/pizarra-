@@ -1,6 +1,6 @@
-import { Users, CheckCircle2, Check, Eye, Send, ClipboardCheck, CheckSquare, MessageSquare } from 'lucide-react'
+import { Users, CheckCircle2, Check, MessageSquare } from 'lucide-react'
 import type { Activity, Execution, ExecStatus, Role } from '../types'
-import { BRANCH_LABEL, describeRule, getActionType, ACTION_TYPE_LABEL } from '../lib/labels'
+import { BRANCH_LABEL, describeRule, getActionType } from '../lib/labels'
 import type { GroupedExecutionCard as GroupType } from '../lib/planner'
 
 type Props = {
@@ -50,17 +50,20 @@ export function GroupedExecutionCard({
   const actionType = getActionType(group.activityName, act?.category)
 
   const recurrenceSubtitle = act
-    ? describeRule(act)
-    : group.items[0]?.dueDate
-    ? group.items[0].dueDate
+    ? act.frequency === 'UNICA'
+      ? 'Puntual'
+      : describeRule(act)
     : ''
 
   const hasOverdue = group.items.some(
     ex => ex.status !== 'REALIZADA' && ex.status !== 'NO_REALIZADA' && ex.dueDate < today
   )
   const hasNote = group.items.some(ex => !!(ex.note && ex.note.trim()))
+  const isSingleGeneral =
+    group.items.length === 1 &&
+    (group.items[0].branch === 'AMBAS' || group.items[0].branch === 'GENERAL')
 
-  const handleCardClick = () => {
+  const handleRowClick = () => {
     const firstPending =
       group.items.find(ex => ex.status !== 'REALIZADA' && ex.status !== 'NO_REALIZADA') ||
       group.items[0]
@@ -68,8 +71,8 @@ export function GroupedExecutionCard({
   }
 
   return (
-    <article
-      className={`agenda-note-card action-tint-${actionType} ${
+    <div
+      className={`agenda-mini-row action-dot-${actionType} ${
         allCompleted ? 'is-done' : ''
       } ${hasOverdue ? 'is-overdue' : ''} ${
         draggableCard ? 'is-draggable' : ''
@@ -81,130 +84,122 @@ export function GroupedExecutionCard({
       onDragEnd={onCardDragEnd}
       onDragOver={onCardDragOver}
       onDrop={onCardDrop}
-      onClick={handleCardClick}
+      onClick={handleRowClick}
       role="button"
       tabIndex={0}
       onKeyDown={e => {
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault()
-          handleCardClick()
+          handleRowClick()
         }
       }}
     >
-      <div className="agenda-note-top">
-        <span
-          className={`agenda-note-icon action-${actionType}`}
-          title={ACTION_TYPE_LABEL[actionType]}
-        >
-          {actionType === 'revisar' && <Eye size={13} strokeWidth={2.1} />}
-          {actionType === 'enviar' && <Send size={12} strokeWidth={2.1} />}
-          {actionType === 'controlar' && <ClipboardCheck size={13} strokeWidth={2.1} />}
-          {actionType === 'reunirse' && <Users size={13} strokeWidth={2.1} />}
-          {actionType === 'otra' && <CheckSquare size={13} strokeWidth={2.1} />}
-        </span>
+      <div className="agenda-mini-left">
+        {isSingleGeneral ? (
+          <button
+            type="button"
+            className={`agenda-mini-check ${allCompleted ? 'is-checked' : ''}`}
+            onClick={e => {
+              e.stopPropagation()
+              const ex = group.items[0]
+              onChangeStatus(ex, allCompleted ? 'PENDIENTE' : 'REALIZADA')
+            }}
+            aria-label={allCompleted ? 'Reabrir' : 'Marcar hecha'}
+          >
+            {allCompleted && <Check size={11} strokeWidth={3} />}
+          </button>
+        ) : (
+          <span className={`agenda-mini-dot dot-${actionType}`} aria-hidden="true" />
+        )}
 
-        <div className="agenda-note-meta-right">
-          {currentUser === 'RAC' && act && onQuickChangeOwner ? (
-            (() => {
-              const currentOwner: 'RAC' | 'ANALISTA' | 'AMBOS' =
-                mode === 'CONJUNTA' || mode === 'AMBOS_INDIVIDUAL'
-                  ? 'AMBOS'
-                  : act.responsible === 'RAC'
-                  ? 'RAC'
-                  : 'ANALISTA'
-              const nextOwner: 'RAC' | 'ANALISTA' | 'AMBOS' =
-                currentOwner === 'ANALISTA'
-                  ? 'RAC'
-                  : currentOwner === 'RAC'
-                  ? 'AMBOS'
-                  : 'ANALISTA'
-              const label =
-                currentOwner === 'AMBOS'
-                  ? 'Ambos'
-                  : currentOwner === 'RAC'
-                  ? 'RAC'
-                  : 'Analista'
-              return (
-                <button
-                  type="button"
-                  className={`agenda-owner-chip owner-${currentOwner.toLowerCase()}`}
-                  onClick={e => {
-                    e.stopPropagation()
-                    onQuickChangeOwner(act, nextOwner)
-                  }}
-                  title={`Asignada a: ${label} · Clic para cambiar a ${
-                    nextOwner === 'AMBOS' ? 'Ambos' : nextOwner === 'RAC' ? 'RAC' : 'Analista'
-                  }`}
-                >
-                  {currentOwner === 'AMBOS' && <Users size={11} />}
-                  <span>{label}</span>
-                </button>
-              )
-            })()
-          ) : (
-            <>
-              {mode === 'CONJUNTA' && (
-                <span className="agenda-note-tag" title="Trabajo conjunto (RAC + Analista)">
-                  <Users size={11} /> Conjunta
-                </span>
-              )}
-              {mode === 'AMBOS_INDIVIDUAL' && (
-                <span className="agenda-note-tag" title="Revisión individual por separado">
-                  <CheckCircle2 size={11} /> Ambos
-                </span>
-              )}
-            </>
-          )}
-          {hasNote && (
-            <span className="agenda-note-comment-dot" title="Tiene observación">
-              <MessageSquare size={12} />
-            </span>
+        <div className="agenda-mini-text">
+          <span className="agenda-mini-title">{group.activityName}</span>
+          {recurrenceSubtitle && (
+            <span className="agenda-mini-sub">{recurrenceSubtitle}</span>
           )}
         </div>
       </div>
 
-      <h3 className="agenda-note-title">{group.activityName}</h3>
+      <div className="agenda-mini-right" onClick={e => e.stopPropagation()}>
+        {!isSingleGeneral && (
+          <div className="agenda-mini-branches">
+            {group.items.map(ex => {
+              const done = ex.status === 'REALIZADA'
+              const branchKey = (ex.branch || 'GENERAL').toLowerCase()
+              const label = BRANCH_LABEL[ex.branch] || ex.branch
+              return (
+                <button
+                  key={ex.id}
+                  type="button"
+                  className={`agenda-mini-pill branch-${branchKey} ${
+                    done ? 'is-checked' : ''
+                  }`}
+                  onClick={() =>
+                    onChangeStatus(ex, done ? 'PENDIENTE' : 'REALIZADA')
+                  }
+                  title={
+                    done
+                      ? `${label}: realizada (clic para reabrir)`
+                      : `Marcar ${label} como realizada`
+                  }
+                >
+                  <span className="agenda-mini-pill-dot">
+                    {done && <Check size={9} strokeWidth={3.2} />}
+                  </span>
+                  <span>{label}</span>
+                </button>
+              )
+            })}
+          </div>
+        )}
 
-      {recurrenceSubtitle && (
-        <p className="agenda-note-sub">{recurrenceSubtitle}</p>
-      )}
+        {hasNote && (
+          <span className="agenda-note-comment-dot" title="Tiene observación">
+            <MessageSquare size={12} />
+          </span>
+        )}
 
-      <div className="agenda-note-pills" onClick={e => e.stopPropagation()}>
-        {group.items.map(ex => {
-          const done = ex.status === 'REALIZADA'
-          const skipped = ex.status === 'NO_REALIZADA'
-          const branchKey = (ex.branch || 'GENERAL').toLowerCase()
-          const label =
-            group.items.length === 1 && (ex.branch === 'AMBAS' || ex.branch === 'GENERAL')
-              ? done
-                ? 'Hecha'
-                : 'Marcar hecha'
-              : BRANCH_LABEL[ex.branch] || ex.branch
-
-          return (
-            <button
-              key={ex.id}
-              type="button"
-              className={`agenda-check-pill branch-${branchKey} ${
-                done ? 'is-checked' : skipped ? 'is-skipped' : ''
-              }`}
-              onClick={() =>
-                onChangeStatus(ex, done ? 'PENDIENTE' : 'REALIZADA')
-              }
-              title={
-                done
-                  ? `${label}: realizada (clic para reabrir)`
-                  : `Marcar ${label} como realizada`
-              }
-            >
-              <span className="agenda-check-circle">
-                {done && <Check size={11} strokeWidth={3} />}
-              </span>
-              <span>{label}</span>
-            </button>
-          )
-        })}
+        {currentUser === 'RAC' && act && onQuickChangeOwner ? (
+          (() => {
+            const currentOwner: 'RAC' | 'ANALISTA' | 'AMBOS' =
+              mode === 'CONJUNTA' || mode === 'AMBOS_INDIVIDUAL'
+                ? 'AMBOS'
+                : act.responsible === 'RAC'
+                ? 'RAC'
+                : 'ANALISTA'
+            const nextOwner: 'RAC' | 'ANALISTA' | 'AMBOS' =
+              currentOwner === 'ANALISTA'
+                ? 'RAC'
+                : currentOwner === 'RAC'
+                ? 'AMBOS'
+                : 'ANALISTA'
+            const label =
+              currentOwner === 'AMBOS'
+                ? 'Ambos'
+                : currentOwner === 'RAC'
+                ? 'RAC'
+                : 'Analista'
+            return (
+              <button
+                type="button"
+                className={`agenda-owner-chip owner-${currentOwner.toLowerCase()}`}
+                onClick={() => onQuickChangeOwner(act, nextOwner)}
+                title={`Asignada a: ${label} · Clic para cambiar`}
+              >
+                {currentOwner === 'AMBOS' && <Users size={10} />}
+                <span>{label}</span>
+              </button>
+            )
+          })()
+        ) : (
+          mode === 'CONJUNTA' || mode === 'AMBOS_INDIVIDUAL' ? (
+            <span className="agenda-note-tag">
+              {mode === 'CONJUNTA' ? <Users size={10} /> : <CheckCircle2 size={10} />}
+              <span>Ambos</span>
+            </span>
+          ) : null
+        )}
       </div>
-    </article>
+    </div>
   )
 }

@@ -51,6 +51,13 @@ type Props = {
   onDeleteActivity: (act: Activity) => void
   onRestoreActivity?: (act: Activity) => void
   onQuickChangeOwner?: (act: Activity, target: 'RAC' | 'ANALISTA' | 'AMBOS') => void
+  onQuickAddActivity?: (data: {
+    name: string
+    date: string
+    responsible: Role
+    branch: BranchScope
+  }) => void
+  onQueryChange?: (q: string) => void
   onOpenEvents: () => void
   onQuickCreateTemplate: (tpl: ActivityTemplate) => void
   onImportActivities: (acts: Activity[]) => void
@@ -82,6 +89,8 @@ export function AgendaSection({
   onDeleteActivity,
   onRestoreActivity,
   onQuickChangeOwner,
+  onQuickAddActivity,
+  onQueryChange,
   onOpenEvents,
   onQuickCreateTemplate,
   onImportActivities,
@@ -92,8 +101,12 @@ export function AgendaSection({
   const [showCatalog, setShowCatalog] = useState(false)
   const [showCompletedToday, setShowCompletedToday] = useState(false)
   const [importOpen, setImportOpen] = useState(false)
-  const [collapsedBuckets, setCollapsedBuckets] = useState<Record<string, boolean>>({})
   const [previewAsAnalyst, setPreviewAsAnalyst] = useState(false)
+  const [showTodayList, setShowTodayList] = useState(true)
+  const [showWeekList, setShowWeekList] = useState(false)
+  const [quickText, setQuickText] = useState('')
+  const [quickOwner, setQuickOwner] = useState<Role>('ANALISTA')
+  const [quickBranch, setQuickBranch] = useState<BranchScope>('GENERAL')
   const [cardOrder, setCardOrder] = useState<string[]>(() => {
     try {
       const raw = localStorage.getItem('agenda-today-card-order')
@@ -131,10 +144,6 @@ export function AgendaSection({
       setShowCatalog(false)
       if (agendaView !== 'today' && agendaView !== 'week') setAgendaView('today')
     }
-  }
-
-  const toggleBucket = (name: string) => {
-    setCollapsedBuckets(prev => ({ ...prev, [name]: !prev[name] }))
   }
 
   // Fecha seleccionada en la vista diaria (por defecto Hoy)
@@ -182,88 +191,6 @@ export function AgendaSection({
       ).length,
     [todayModel.todayTasks]
   )
-
-  // Agrupación visual inteligente por categorías cuando hay muchas actividades (> 6)
-  const todayCategoryBuckets = useMemo(() => {
-    if (groupedTodayTasks.length <= 6) return null
-
-    const BUCKETS = [
-      'Indicadores y encuestas',
-      'Reclamos y seguimiento',
-      'Controles y auditorías',
-      'Comunicaciones y reuniones',
-      'General y procesos'
-    ]
-
-    const map = new Map<string, typeof groupedTodayTasks>()
-    for (const b of BUCKETS) map.set(b, [])
-
-    for (const g of groupedTodayTasks) {
-      const cat = (g.activity?.category || '').toLowerCase()
-      const name = (g.activityName || '').toLowerCase()
-
-      let target = 'General y procesos'
-      if (
-        cat.includes('indicador') ||
-        cat.includes('encuesta') ||
-        name.includes('indicador') ||
-        name.includes('ipsos') ||
-        name.includes('encuesta') ||
-        name.includes('cem') ||
-        name.includes('ssi') ||
-        name.includes('csi')
-      ) {
-        target = 'Indicadores y encuestas'
-      } else if (
-        cat.includes('reclamo') ||
-        name.includes('reclamo') ||
-        name.includes('hot alert') ||
-        name.includes('seguimiento')
-      ) {
-        target = 'Reclamos y seguimiento'
-      } else if (
-        cat.includes('auditor') ||
-        cat.includes('control') ||
-        cat.includes('taller') ||
-        name.includes('control') ||
-        name.includes('auditor') ||
-        name.includes('pcgc') ||
-        name.includes('iso') ||
-        name.includes('taller') ||
-        name.includes('recorrida')
-      ) {
-        target = 'Controles y auditorías'
-      } else if (
-        cat.includes('comunic') ||
-        cat.includes('reun') ||
-        name.includes('comunic') ||
-        name.includes('whatsapp') ||
-        name.includes('reunión') ||
-        name.includes('reunion') ||
-        name.includes('informe') ||
-        name.includes('devolución')
-      ) {
-        target = 'Comunicaciones y reuniones'
-      }
-
-      if (!map.has(target)) map.set(target, [])
-      map.get(target)!.push(g)
-    }
-
-    return Array.from(map.entries())
-      .filter(([, items]) => items.length > 0)
-      .map(([name, items]) => {
-        const totalActivities = items.length
-        const totalFulfillments = items.reduce((acc, g) => acc + g.items.length, 0)
-        const pendingCount = items.reduce(
-          (acc, g) =>
-            acc +
-            g.items.filter(e => e.status !== 'REALIZADA' && e.status !== 'NO_REALIZADA').length,
-          0
-        )
-        return { name, items, totalActivities, totalFulfillments, pendingCount }
-      })
-  }, [groupedTodayTasks])
 
   // Resto de la semana: flexibles próximas + pendientes de los días restantes de la semana
   const weekUpcomingGroups = useMemo(() => {
@@ -459,6 +386,24 @@ export function AgendaSection({
 
         {/* Filtro por sucursal + Vista Analista (solo para RAC) */}
         <div className="agenda-filters">
+          {onQueryChange && (
+            <div className="agenda-inline-search">
+              <Search size={13} className="search-icon" />
+              <input
+                type="text"
+                value={query}
+                onChange={e => onQueryChange(e.target.value)}
+                placeholder="Buscar…"
+                aria-label="Buscar actividad"
+              />
+              {query && (
+                <button type="button" onClick={() => onQueryChange('')} title="Limpiar">
+                  <X size={12} />
+                </button>
+              )}
+            </div>
+          )}
+
           {currentUser === 'RAC' && (
             <div className="segmented-control segmented-xs agenda-role-switch" aria-label="Modo de vista">
               <button
@@ -467,7 +412,7 @@ export function AgendaSection({
                 onClick={() => handleToggleAnalystPreview(false)}
                 title="Ver todas las actividades y herramientas del RAC"
               >
-                Todo (RAC)
+                RAC
               </button>
               <button
                 type="button"
@@ -475,8 +420,8 @@ export function AgendaSection({
                 onClick={() => handleToggleAnalystPreview(true)}
                 title="Ver y gestionar desde la vista exacta de la Analista"
               >
-                <Eye size={12} style={{ display: 'inline', verticalAlign: 'middle', marginRight: 4 }} />
-                Vista Analista
+                <Eye size={12} style={{ display: 'inline', verticalAlign: 'middle', marginRight: 3 }} />
+                Analista
               </button>
             </div>
           )}
@@ -507,15 +452,13 @@ export function AgendaSection({
 
           {!isAnalystMode && (
             <>
-              {/* Acceso discreto a Eventos, Catálogo e Importación */}
               <button
                 type="button"
                 className="btn-discreet"
                 onClick={() => setImportOpen(true)}
                 title="Importar catálogo de actividades desde archivo JSON"
               >
-                <Upload size={14} />
-                <span>Importar</span>
+                <Upload size={13} />
               </button>
 
               <button
@@ -524,7 +467,7 @@ export function AgendaSection({
                 onClick={onOpenEvents}
                 title="Registrar fecha confirmada de PCGC, cierre de indicadores, auditoría o visita"
               >
-                <CalendarClock size={14} />
+                <CalendarClock size={13} />
                 <span>Eventos</span>
               </button>
 
@@ -534,25 +477,23 @@ export function AgendaSection({
                 onClick={() => setShowCatalog(s => !s)}
                 title="Administrar catálogo de actividades recurrentes"
               >
-                <SlidersHorizontal size={14} />
-                <span>Catálogo ({activeActivities.length})</span>
+                <SlidersHorizontal size={13} />
+                <span>Catálogo</span>
+              </button>
+
+              <button
+                type="button"
+                className="btn-agenda-new-compact"
+                onClick={() => onOpenNewActivity()}
+                title="Nueva actividad programada"
+              >
+                <Plus size={14} strokeWidth={2.4} />
+                <span>Nueva</span>
               </button>
             </>
           )}
         </div>
       </div>
-
-      {currentUser === 'RAC' && previewAsAnalyst && (
-        <div className="analyst-preview-banner">
-          <span>
-            <Eye size={14} />
-            <strong>Vista de Analista activa:</strong> estás viendo y operando exactamente lo que ve la Analista (Hoy y En esta semana).
-          </span>
-          <button type="button" onClick={() => handleToggleAnalystPreview(false)}>
-            Volver a vista RAC (Todo)
-          </button>
-        </div>
-      )}
 
       {/* PANEL DISCRETO DE CATÁLOGO DE REGLAS */}
       {showCatalog ? (
@@ -662,9 +603,77 @@ export function AgendaSection({
             </div>
           )}
 
-          {/* Actividades para el día seleccionado (zona protagonista arrastrable) */}
+          {/* Entrada rápida minimalista para que RAC (o Analista) anote tareas del día */}
+          {onQuickAddActivity && (
+            <form
+              className="agenda-quick-add"
+              onSubmit={e => {
+                e.preventDefault()
+                const clean = quickText.trim()
+                if (!clean) return
+                onQuickAddActivity({
+                  name: clean,
+                  date: selectedDay,
+                  responsible: isAnalystMode ? 'ANALISTA' : quickOwner,
+                  branch: quickBranch
+                })
+                setQuickText('')
+              }}
+            >
+              <Plus size={15} className="agenda-quick-plus" />
+              <input
+                type="text"
+                className="agenda-quick-input"
+                value={quickText}
+                onChange={e => setQuickText(e.target.value)}
+                placeholder={
+                  currentUser === 'RAC'
+                    ? `Anotar tarea para ${
+                        isAnalystMode || quickOwner === 'ANALISTA' ? 'la Analista' : 'RAC'
+                      } (${selectedDay === today ? 'hoy' : shortDate(selectedDay)})…`
+                    : `Anotar tarea para ${selectedDay === today ? 'hoy' : shortDate(selectedDay)}…`
+                }
+                maxLength={180}
+              />
+              {currentUser === 'RAC' && !isAnalystMode && (
+                <button
+                  type="button"
+                  className={`agenda-quick-chip ${
+                    quickOwner === 'ANALISTA' ? 'is-analista' : 'is-rac'
+                  }`}
+                  onClick={() =>
+                    setQuickOwner(o => (o === 'ANALISTA' ? 'RAC' : 'ANALISTA'))
+                  }
+                  title="Cambiar destinatario (Analista / RAC)"
+                >
+                  {quickOwner === 'ANALISTA' ? 'Analista' : 'RAC'}
+                </button>
+              )}
+              <select
+                className="agenda-quick-select"
+                value={quickBranch}
+                onChange={e => setQuickBranch(e.target.value as BranchScope)}
+                aria-label="Sucursal"
+                title="Sucursal"
+              >
+                <option value="GENERAL">General</option>
+                <option value="AMBAS">Jujuy y Salta</option>
+                <option value="JUJUY">Jujuy</option>
+                <option value="SALTA">Salta</option>
+              </select>
+              <button
+                type="submit"
+                className="agenda-quick-submit"
+                disabled={!quickText.trim()}
+              >
+                Agregar
+              </button>
+            </form>
+          )}
+
+          {/* Actividades para el día seleccionado (listado minimalista plegable) */}
           <div
-            className={`exec-group exec-group-today ${
+            className={`exec-group exec-group-today agenda-mini-section ${
               dropZone === 'today' ? 'is-drop-zone-active' : ''
             }`}
             onDragOver={e => {
@@ -681,173 +690,95 @@ export function AgendaSection({
               handleDropToZone('today')
             }}
           >
-            <div className="exec-group-header">
-              <div className="exec-group-title-wrap">
-                <h2>
-                  {selectedDay === today
-                    ? 'Para hacer hoy'
-                    : selectedDay === addDays(today, 1)
-                    ? 'Para hacer mañana'
-                    : selectedDay === addDays(today, -1)
-                    ? 'Programado ayer'
-                    : `Para hacer el ${shortDate(selectedDay)}`}
-                </h2>
-                <span className="exec-group-hint">Arrastrá las notitas para ordenar tu día</span>
-              </div>
-              <span className="group-count-pill tone-neutral">
-                {pendingFulfillmentsToday} {pendingFulfillmentsToday === 1 ? 'pendiente' : 'pendientes'}
-              </span>
-            </div>
-            {todayModel.todayTasks.length === 0 ? (
-              <div className="today-done-banner">
-                <CheckCircle2 size={20} />
+            <button
+              type="button"
+              className="agenda-mini-sec-head"
+              onClick={() => setShowTodayList(v => !v)}
+              aria-expanded={showTodayList}
+            >
+              <span className="agenda-mini-sec-left">
+                {showTodayList ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
                 <span>
                   {selectedDay === today
-                    ? 'No quedan cumplimientos pendientes programados para hoy. Podés arrastrar una tarea de "En esta semana" hacia acá.'
-                    : `No hay cumplimientos pendientes programados para el ${shortDate(selectedDay)}.`}
+                    ? 'Para hoy'
+                    : selectedDay === addDays(today, 1)
+                    ? 'Para mañana'
+                    : selectedDay === addDays(today, -1)
+                    ? 'Ayer'
+                    : `Para el ${shortDate(selectedDay)}`}
                 </span>
-              </div>
-            ) : todayCategoryBuckets ? (
-              <div className="today-categorized-list">
-                {todayCategoryBuckets.map(bucket => {
-                  const isCollapsed = !!collapsedBuckets[bucket.name]
-                  return (
-                    <div key={bucket.name} className={`today-cat-block ${isCollapsed ? 'is-collapsed' : ''}`}>
-                      <div
-                        className="today-cat-header clickable"
-                        onClick={() => toggleBucket(bucket.name)}
-                        role="button"
-                        tabIndex={0}
-                        aria-expanded={!isCollapsed}
-                        onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleBucket(bucket.name) } }}
-                      >
-                        <div className="today-cat-header-left">
-                          <span className="today-cat-chevron">
-                            {isCollapsed ? <ChevronRight size={15} /> : <ChevronDown size={15} />}
-                          </span>
-                          <span className="today-cat-title">{bucket.name}</span>
-                        </div>
-                        <div className="today-cat-header-right">
-                          <span className="today-cat-counts">
-                            {bucket.totalActivities} {bucket.totalActivities === 1 ? 'actividad' : 'actividades'} · {bucket.totalFulfillments} {bucket.totalFulfillments === 1 ? 'cumplimiento' : 'cumplimientos'}
-                          </span>
-                          <span className={`today-cat-count-badge ${bucket.pendingCount > 0 ? 'is-pending' : 'is-done'}`}>
-                            {bucket.pendingCount > 0
-                              ? `${bucket.pendingCount} ${bucket.pendingCount === 1 ? 'pendiente' : 'pendientes'}`
-                              : 'Al día'}
-                          </span>
-                        </div>
-                      </div>
-                      {!isCollapsed && (
-                        <div className="exec-group-list">
-                          {bucket.items.map(group => (
-                            <GroupedExecutionCard
-                              key={group.activityId}
-                              group={group}
-                              today={today}
-                              currentUser={currentUser}
-                              draggableCard={true}
-                              isDragging={dragItem?.activityId === group.activityId && dragItem.zone === 'today'}
-                              isDropTarget={dropCardId === group.activityId}
-                              onCardDragStart={() =>
-                                setDragItem({ activityId: group.activityId, zone: 'today', items: group.items })
-                              }
-                              onCardDragEnd={() => {
-                                setDragItem(null)
-                                setDropZone(null)
-                                setDropCardId(null)
-                              }}
-                              onCardDragOver={e => {
-                                e.preventDefault()
-                                if (dragItem?.zone === 'today' && dragItem.activityId !== group.activityId) {
-                                  setDropCardId(group.activityId)
-                                }
-                              }}
-                              onCardDrop={e => {
-                                e.preventDefault()
-                                e.stopPropagation()
-                                if (dragItem?.zone === 'today') {
-                                  handleReorderToday(dragItem.activityId, group.activityId)
-                                  setDragItem(null)
-                                  setDropZone(null)
-                                  setDropCardId(null)
-                                } else {
-                                  handleDropToZone('today')
-                                }
-                              }}
-                              onChangeStatus={onChangeStatus}
-                              onChangeExecutor={onChangeExecutor}
-                              onReschedule={onRescheduleExecution}
-                              onSaveObservation={onSaveObservation}
-                              onSelect={onSelectExecution}
-                              onEditActivity={onEditActivity}
-                              onDuplicateActivity={onDuplicateActivity}
-                              onTogglePauseActivity={onTogglePauseActivity}
-                              onQuickChangeOwner={onQuickChangeOwner}
-                            />
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  )
-                })}
-              </div>
-            ) : (
-              <div className="exec-group-list">
-                {groupedTodayTasks.map(group => (
-                  <GroupedExecutionCard
-                    key={group.activityId}
-                    group={group}
-                    today={today}
-                    currentUser={currentUser}
-                    draggableCard={true}
-                    isDragging={dragItem?.activityId === group.activityId && dragItem.zone === 'today'}
-                    isDropTarget={dropCardId === group.activityId}
-                    onCardDragStart={() =>
-                      setDragItem({ activityId: group.activityId, zone: 'today', items: group.items })
-                    }
-                    onCardDragEnd={() => {
-                      setDragItem(null)
-                      setDropZone(null)
-                      setDropCardId(null)
-                    }}
-                    onCardDragOver={e => {
-                      e.preventDefault()
-                      if (dragItem?.zone === 'today' && dragItem.activityId !== group.activityId) {
-                        setDropCardId(group.activityId)
+              </span>
+              <span className="agenda-mini-sec-count">
+                {pendingFulfillmentsToday} {pendingFulfillmentsToday === 1 ? 'pendiente' : 'pendientes'}
+              </span>
+            </button>
+            {showTodayList && (
+              todayModel.todayTasks.length === 0 ? (
+                <div className="agenda-mini-empty">
+                  <CheckCircle2 size={16} />
+                  <span>
+                    {selectedDay === today
+                      ? 'Día despejado. Podés anotar arriba o desplegar "En esta semana".'
+                      : `Sin pendientes para el ${shortDate(selectedDay)}.`}
+                  </span>
+                </div>
+              ) : (
+                <div className="agenda-mini-list">
+                  {groupedTodayTasks.map(group => (
+                    <GroupedExecutionCard
+                      key={group.activityId}
+                      group={group}
+                      today={today}
+                      currentUser={currentUser}
+                      draggableCard={true}
+                      isDragging={dragItem?.activityId === group.activityId && dragItem.zone === 'today'}
+                      isDropTarget={dropCardId === group.activityId}
+                      onCardDragStart={() =>
+                        setDragItem({ activityId: group.activityId, zone: 'today', items: group.items })
                       }
-                    }}
-                    onCardDrop={e => {
-                      e.preventDefault()
-                      e.stopPropagation()
-                      if (dragItem?.zone === 'today') {
-                        handleReorderToday(dragItem.activityId, group.activityId)
+                      onCardDragEnd={() => {
                         setDragItem(null)
                         setDropZone(null)
                         setDropCardId(null)
-                      } else {
-                        handleDropToZone('today')
-                      }
-                    }}
-                    onChangeStatus={onChangeStatus}
-                    onChangeExecutor={onChangeExecutor}
-                    onReschedule={onRescheduleExecution}
-                    onSaveObservation={onSaveObservation}
-                    onSelect={onSelectExecution}
-                    onEditActivity={onEditActivity}
-                    onDuplicateActivity={onDuplicateActivity}
-                    onTogglePauseActivity={onTogglePauseActivity}
-                    onQuickChangeOwner={onQuickChangeOwner}
-                  />
-                ))}
-              </div>
+                      }}
+                      onCardDragOver={e => {
+                        e.preventDefault()
+                        if (dragItem?.zone === 'today' && dragItem.activityId !== group.activityId) {
+                          setDropCardId(group.activityId)
+                        }
+                      }}
+                      onCardDrop={e => {
+                        e.preventDefault()
+                        e.stopPropagation()
+                        if (dragItem?.zone === 'today') {
+                          handleReorderToday(dragItem.activityId, group.activityId)
+                          setDragItem(null)
+                          setDropZone(null)
+                          setDropCardId(null)
+                        } else {
+                          handleDropToZone('today')
+                        }
+                      }}
+                      onChangeStatus={onChangeStatus}
+                      onChangeExecutor={onChangeExecutor}
+                      onReschedule={onRescheduleExecution}
+                      onSaveObservation={onSaveObservation}
+                      onSelect={onSelectExecution}
+                      onEditActivity={onEditActivity}
+                      onDuplicateActivity={onDuplicateActivity}
+                      onTogglePauseActivity={onTogglePauseActivity}
+                      onQuickChangeOwner={onQuickChangeOwner}
+                    />
+                  ))}
+                </div>
+              )
             )}
           </div>
 
-          {/* 3. Apartado secundario: En esta semana (para organizarse) */}
+          {/* 3. Apartado secundario plegable: En esta semana (oculto por defecto para no agobiar) */}
           {(weekUpcomingGroups.length > 0 || dragItem?.zone === 'today') && (
             <div
-              className={`exec-group group-secondary exec-group-week ${
+              className={`exec-group group-secondary exec-group-week agenda-mini-section ${
                 dropZone === 'week' ? 'is-drop-zone-active' : ''
               }`}
               onDragOver={e => {
@@ -864,46 +795,50 @@ export function AgendaSection({
                 handleDropToZone('week')
               }}
             >
-              <div className="exec-group-header">
-                <div className="exec-group-title-wrap">
-                  <h2>En esta semana</h2>
-                  <span className="exec-group-hint">
-                    Para organizarte esta semana · arrastrá hacia arriba para pasar a hoy
-                  </span>
-                </div>
-                <span className="group-count-pill tone-warning">
-                  {weekUpcomingGroups.length}
+              <button
+                type="button"
+                className="agenda-mini-sec-head"
+                onClick={() => setShowWeekList(v => !v)}
+                aria-expanded={showWeekList}
+              >
+                <span className="agenda-mini-sec-left">
+                  {showWeekList ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+                  <span>En esta semana</span>
+                  <span className="agenda-mini-sec-hint">clic para ver · arrastrá hacia arriba para pasar a hoy</span>
                 </span>
-              </div>
-              <div className="exec-group-list">
-                {weekUpcomingGroups.map(group => (
-                  <GroupedExecutionCard
-                    key={group.activityId}
-                    group={group}
-                    today={today}
-                    currentUser={currentUser}
-                    draggableCard={true}
-                    isDragging={dragItem?.activityId === group.activityId && dragItem.zone === 'week'}
-                    onCardDragStart={() =>
-                      setDragItem({ activityId: group.activityId, zone: 'week', items: group.items })
-                    }
-                    onCardDragEnd={() => {
-                      setDragItem(null)
-                      setDropZone(null)
-                      setDropCardId(null)
-                    }}
-                    onChangeStatus={onChangeStatus}
-                    onChangeExecutor={onChangeExecutor}
-                    onReschedule={onRescheduleExecution}
-                    onSaveObservation={onSaveObservation}
-                    onSelect={onSelectExecution}
-                    onEditActivity={onEditActivity}
-                    onDuplicateActivity={onDuplicateActivity}
-                    onTogglePauseActivity={onTogglePauseActivity}
-                    onQuickChangeOwner={onQuickChangeOwner}
-                  />
-                ))}
-              </div>
+                <span className="agenda-mini-sec-count">{weekUpcomingGroups.length}</span>
+              </button>
+              {showWeekList && (
+                <div className="agenda-mini-list">
+                  {weekUpcomingGroups.map(group => (
+                    <GroupedExecutionCard
+                      key={group.activityId}
+                      group={group}
+                      today={today}
+                      currentUser={currentUser}
+                      draggableCard={true}
+                      isDragging={dragItem?.activityId === group.activityId && dragItem.zone === 'week'}
+                      onCardDragStart={() =>
+                        setDragItem({ activityId: group.activityId, zone: 'week', items: group.items })
+                      }
+                      onCardDragEnd={() => {
+                        setDragItem(null)
+                        setDropZone(null)
+                        setDropCardId(null)
+                      }}
+                      onChangeStatus={onChangeStatus}
+                      onChangeExecutor={onChangeExecutor}
+                      onReschedule={onRescheduleExecution}
+                      onSaveObservation={onSaveObservation}
+                      onSelect={onSelectExecution}
+                      onEditActivity={onEditActivity}
+                      onDuplicateActivity={onDuplicateActivity}
+                      onTogglePauseActivity={onTogglePauseActivity}
+                      onQuickChangeOwner={onQuickChangeOwner}
+                    />
+                  ))}
+                </div>
+              )}
             </div>
           )}
 

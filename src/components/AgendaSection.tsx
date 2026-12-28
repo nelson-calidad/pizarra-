@@ -73,7 +73,6 @@ export function AgendaSection({
   currentUser,
   personFilter = 'TODOS',
   branchFilter,
-  onBranchFilterChange,
   query,
   onChangeStatus,
   onBatchResolveBacklog,
@@ -161,8 +160,8 @@ export function AgendaSection({
   )
 
   const filter = useMemo(
-    () => ({ person: effectivePerson, branch: branchFilter, query }),
-    [effectivePerson, branchFilter, query]
+    () => ({ person: effectivePerson, branch: 'TODAS' as const, query }),
+    [effectivePerson, query]
   )
 
   // ---- Modelo HOY (o día seleccionado) ----
@@ -314,54 +313,38 @@ export function AgendaSection({
 
   return (
     <section className="agenda-page">
-      {/* Barra superior minimalista: Hoy / Semana / Mes / Anteriores + Filtro opcional por sucursal */}
-      <div className="agenda-toolbar">
-        <div className="agenda-views-tabs" role="tablist" aria-label="Vistas de Agenda">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={agendaView === 'today' && !showCatalog}
-            className={`agenda-tab-btn ${agendaView === 'today' && !showCatalog ? 'active' : ''}`}
-            onClick={() => {
-              setShowCatalog(false)
-              setAgendaView('today')
-              setSelectedDay(today)
-            }}
-          >
-            <span>Hoy</span>
-            {pendingFulfillmentsToday > 0 && <em className="tab-pill">{pendingFulfillmentsToday}</em>}
-          </button>
-
-          <button
-            type="button"
-            role="tab"
-            aria-selected={agendaView === 'week' && !showCatalog}
-            className={`agenda-tab-btn ${agendaView === 'week' && !showCatalog ? 'active' : ''}`}
-            onClick={() => {
-              setShowCatalog(false)
-              setAgendaView('week')
-            }}
-          >
-            <span>Semana</span>
-          </button>
-
-          {!isAnalystMode && (
+      {/* Barra ultra mínima solo para RAC: Agenda / Catálogo + RAC / Analista */}
+      {currentUser === 'RAC' && (
+        <div className="agenda-toolbar">
+          <div className="agenda-views-tabs" role="tablist" aria-label="Secciones de Agenda">
             <button
               type="button"
               role="tab"
-              aria-selected={showCatalog}
-              className={`agenda-tab-btn ${showCatalog ? 'active' : ''}`}
-              onClick={() => setShowCatalog(true)}
+              aria-selected={!showCatalog}
+              className={`agenda-tab-btn ${!showCatalog ? 'active' : ''}`}
+              onClick={() => {
+                setShowCatalog(false)
+                setAgendaView('today')
+              }}
             >
-              <span>Catálogo</span>
-              <em className="tab-pill tone-muted">{activeActivities.length}</em>
+              <span>Agenda</span>
             </button>
-          )}
-        </div>
 
-        {/* Controles mínimos y limpios */}
-        <div className="agenda-filters">
-          {currentUser === 'RAC' && (
+            {!isAnalystMode && (
+              <button
+                type="button"
+                role="tab"
+                aria-selected={showCatalog}
+                className={`agenda-tab-btn ${showCatalog ? 'active' : ''}`}
+                onClick={() => setShowCatalog(true)}
+              >
+                <span>Catálogo</span>
+                <em className="tab-pill tone-muted">{activeActivities.length}</em>
+              </button>
+            )}
+          </div>
+
+          <div className="agenda-filters">
             <div className="segmented-control segmented-xs agenda-role-switch" aria-label="Modo de vista">
               <button
                 type="button"
@@ -381,33 +364,9 @@ export function AgendaSection({
                 Analista
               </button>
             </div>
-          )}
-
-          <div className="segmented-control segmented-xs" aria-label="Filtro por sucursal">
-            <button
-              type="button"
-              className={branchFilter === 'TODAS' ? 'active' : ''}
-              onClick={() => onBranchFilterChange('TODAS')}
-            >
-              Todas
-            </button>
-            <button
-              type="button"
-              className={branchFilter === 'JUJUY' ? 'active' : ''}
-              onClick={() => onBranchFilterChange('JUJUY')}
-            >
-              Jujuy
-            </button>
-            <button
-              type="button"
-              className={branchFilter === 'SALTA' ? 'active' : ''}
-              onClick={() => onBranchFilterChange('SALTA')}
-            >
-              Salta
-            </button>
           </div>
         </div>
-      </div>
+      )}
 
       {/* PANEL DE CATÁLOGO DE ACTIVIDADES */}
       {showCatalog ? (
